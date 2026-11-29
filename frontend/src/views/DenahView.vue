@@ -21,7 +21,16 @@ const auth = useAuthStore()
 const kasir = useKasirStore()
 const run = useRun()
 
-const denah = ref({ area: [], meja: [], takeaway: [] })
+const denah = ref({ area: [], meja: [], takeaway: [], takeawayGantung: [] })
+// mode Gantung: denah yang sama, tapi yang tampil terisi adalah meja asal bill gantung (mejanya sendiri sudah bebas)
+const MODE = [{ id: 'aktif', nama: 'Aktif' }, { id: 'gantung', nama: 'Gantung' }]
+const mode = ref('aktif')
+const modeGantung = computed(() => mode.value === 'gantung')
+const bills = (m) => (modeGantung.value ? (m.gantung ?? []) : m.pesanan)
+const jumlahGantung = computed(
+  () => denah.value.meja.reduce((n, m) => n + (m.gantung?.length ?? 0), 0) + (denah.value.takeawayGantung?.length ?? 0),
+)
+const pilihan = ref(null) // meja dengan beberapa bill gantung: pilih yang dibuka
 // tiap area punya denah sendiri: hanya meja area yang dipilih yang tampil dan diatur
 const { tabs, aktif, pilih, cocok } = useArea(denah, { kunci: 'denah.area' })
 const meja = computed(() => denah.value.meja.filter(cocok))
@@ -35,8 +44,9 @@ function pilihTab(id) {
 }
 const cari = ref('')
 // di kanvas meja yang tidak cocok hanya diredupkan, supaya letak denah tidak berantakan
-const redup = (m) => !cocokNama(cari.value, m.nama, ...m.pesanan.map((p) => p.atasNama))
-const takeTampil = computed(() => denah.value.takeaway.filter((p) => cocokNama(cari.value, p.atasNama, `#${p.id}`)))
+const redup = (m) => !cocokNama(cari.value, m.nama, ...bills(m).map((p) => p.atasNama))
+const takeSemua = computed(() => (modeGantung.value ? (denah.value.takeawayGantung ?? []) : denah.value.takeaway))
+const takeTampil = computed(() => takeSemua.value.filter((p) => cocokNama(cari.value, p.atasNama, `#${p.id}`)))
 const posisi = reactive({})
 const edit = ref(false)
 const kanvas = ref()
@@ -45,10 +55,10 @@ let seret = null
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 const snap = (v) => Math.round(v * 2) / 2
 const auto = (i) => ({ x: 1 + (i % KOLOM) * (W + 1.8), y: 1 + Math.floor(i / KOLOM) * (H + 1.5) })
-const total = (m) => m.pesanan.reduce((s, p) => s + p.total, 0)
+const total = (m) => bills(m).reduce((s, p) => s + p.total, 0)
 // lama duduk dihitung dari bill tertua di meja; diperbarui tiap 30 detik
 const kini = ref(Date.now())
-const menit = (m) => (m.pesanan.length ? Math.floor((kini.value - Math.min(...m.pesanan.map((p) => Date.parse(p.dibuatAt) || kini.value))) / 60000) : 0)
+const menit = (m) => (bills(m).length ? Math.floor((kini.value - Math.min(...bills(m).map((p) => Date.parse(p.dibuatAt) || kini.value))) / 60000) : 0)
 const lama = (n) => (n < 60 ? `${Math.max(n, 0)}m` : `${Math.floor(n / 60)}j ${n % 60}m`)
 const tinggi = computed(() => Math.max(52, ...meja.value.map((m) => (posisi[m.id]?.y ?? 0) + H + 2)))
 
@@ -66,6 +76,12 @@ async function muat() {
 
 function buka(m) {
   if (edit.value) return
+  if (modeGantung.value) {
+    const g = m.gantung ?? []
+    if (g.length === 1) bukaBill(g[0].id)
+    else if (g.length) pilihan.value = m
+    return
+  }
   run(async () => {
     await kasir.bukaMeja(m)
     router.push('/')
@@ -137,7 +153,7 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
       title="Denah Meja"
       :subtitle="edit ? 'Seret meja untuk mengatur letaknya' : 'Ketuk meja untuk mulai memesan'"
     >
-      <template v-if="auth.isKasir && !bawa">
+      <template v-if="auth.isKasir && !bawa && !modeGantung">
         <button v-if="!edit" class="pill" @click="edit = true"><i class="pi pi-pencil" /> Atur denah</button>
         <template v-else>
           <button class="pill" @click="susun"><i class="pi pi-th-large" /> Susun otomatis</button>
@@ -146,6 +162,20 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
         </template>
       </template>
     </PageHeader>
+
+    <SelectButton
+      v-model="mode"
+      :options="MODE"
+      option-label="nama"
+      option-value="id"
+      :allow-empty="false"
+      :disabled="edit"
+      class="area"
+    >
+      <template #option="{ option }">
+        {{ option.nama }}<Badge v-if="option.id === 'gantung' && jumlahGantung" :value="jumlahGantung" severity="warn" class="nbadge" />
+      </template>
+    </SelectButton>
 
     <SelectButton
       :model-value="bawa ? BAWA : aktif"
@@ -166,13 +196,15 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
           #{{ p.id }} {{ p.atasNama }} · {{ rp(p.total) }}
         </button>
       </div>
-      <p v-else class="none">{{ cari.trim() && denah.takeaway.length ? 'Tidak ada yang cocok.' : 'Tidak ada pesanan bawa pulang yang terbuka.' }}</p>
+      <p v-else class="none">
+        {{ cari.trim() && takeSemua.length ? 'Tidak ada yang cocok.' : modeGantung ? 'Tidak ada bill gantung tanpa meja.' : 'Tidak ada pesanan bawa pulang yang terbuka.' }}
+      </p>
     </section>
 
     <template v-else>
     <div class="legend">
       <span><i class="sw" /> Kosong</span>
-      <span><i class="sw terisi" /> Terisi</span>
+      <span><i class="sw terisi" /> {{ modeGantung ? 'Ada bill gantung' : 'Terisi' }}</span>
       <span><i class="sw kuning" /> Duduk &gt; 1 jam</span>
       <span><i class="sw merah" /> Duduk &gt; 2 jam</span>
     </div>
@@ -184,7 +216,7 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
             v-for="m in meja"
             :key="m.id"
             class="meja"
-            :class="{ terisi: m.pesanan.length, redup: !edit && redup(m) }"
+            :class="{ terisi: bills(m).length, redup: !edit && redup(m) }"
             :style="{ '--x': posisi[m.id]?.x, '--y': posisi[m.id]?.y }"
             @click="buka(m)"
             @pointerdown="mulaiSeret($event, m)"
@@ -195,18 +227,27 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
             <i v-for="k in 4" :key="k" class="kursi" :class="`k${k}`" aria-hidden="true" />
             <span class="papan">
               <strong>{{ m.nama }}</strong>
-              <small>{{ m.pesanan.length ? rp(total(m)) : 'Kosong' }}</small>
+              <small>{{ bills(m).length ? rp(total(m)) : modeGantung ? '-' : 'Kosong' }}</small>
             </span>
-            <span v-if="m.pesanan.length > 1" class="bill">{{ m.pesanan.length }} bill</span>
-            <span v-if="m.pesanan.length" class="lama" :class="{ kuning: menit(m) >= 60, merah: menit(m) >= 120 }">
+            <span v-if="bills(m).length > 1" class="bill">{{ bills(m).length }} bill</span>
+            <span v-if="bills(m).length" class="lama" :class="{ kuning: menit(m) >= 60, merah: menit(m) >= 120 }">
               <i class="pi pi-clock" /> {{ lama(menit(m)) }}
             </span>
           </button>
         </div>
       </div>
+      <p v-if="modeGantung && meja.length && !meja.some((m) => m.gantung?.length)" class="none">Tidak ada bill gantung{{ tabs.length ? ' di area ini' : '' }}.</p>
       <p v-if="!meja.length" class="none">Belum ada meja{{ tabs.length ? ' di area ini' : '' }}. Tambahkan di Master Data › Meja.</p>
     </section>
     </template>
+
+    <Dialog :visible="!!pilihan" modal :header="`Bill gantung ${pilihan?.nama ?? ''}`" :style="{ width: '24rem' }" @update:visible="pilihan = null">
+      <div v-if="pilihan" class="take">
+        <button v-for="p in pilihan.gantung" :key="p.id" @click="bukaBill(p.id)">
+          #{{ p.id }} {{ p.atasNama }} · {{ rp(p.total) }}
+        </button>
+      </div>
+    </Dialog>
   </div>
 </template>
 
@@ -228,6 +269,9 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
 }
 .gap {
   gap: 14px;
+}
+.nbadge {
+  margin-left: 6px;
 }
 .area {
   align-self: flex-start;

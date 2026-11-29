@@ -14,11 +14,13 @@ import { printBatalDapur, sisaLokal } from '@/utils/print'
 const STATUS = [
   { label: 'Semua', value: '' },
   { label: 'Berjalan', value: 'open' },
+  { label: 'Gantung', value: 'gantung' },
   { label: 'Lunas', value: 'lunas' },
   { label: 'Batal', value: 'batal' },
 ]
 const STATUS_TAG = {
   open: { label: 'Berjalan', severity: 'warn' },
+  gantung: { label: 'Gantung', severity: 'warn' },
   lunas: { label: 'Lunas', severity: 'success' },
   batal: { label: 'Batal', severity: 'danger' },
 }
@@ -266,7 +268,7 @@ onBeforeUnmount(() => {
           <Button label="Buka ulang" icon="pi pi-pencil" severity="secondary" text @click="koreksi = { jenis: 'buka-ulang', alasan: '', sudahDibuat: false }" />
         </template>
         <Button v-if="detail?.status === 'lunas'" label="Cetak ulang struk" icon="pi pi-print" severity="secondary" outlined @click="run(() => cetakStruk(detail, peng.settings))" />
-        <Button v-if="detail?.status === 'open'" label="Lanjutkan di kasir" icon="pi pi-arrow-right" icon-pos="right" @click="lanjutkan" />
+        <Button v-if="detail?.status === 'open' || detail?.status === 'gantung'" label="Lanjutkan di kasir" icon="pi pi-arrow-right" icon-pos="right" @click="lanjutkan" />
       </template>
     </Dialog>
 

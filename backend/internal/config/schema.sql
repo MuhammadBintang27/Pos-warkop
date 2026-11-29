@@ -138,8 +138,11 @@ CREATE TABLE IF NOT EXISTS pesanan (
   klien_id BIGINT NOT NULL,
   meja_id BIGINT NULL,
   atas_nama VARCHAR(100) NOT NULL DEFAULT '',
-  status ENUM('open','lunas','batal','gabung') NOT NULL DEFAULT 'open',
+  status ENUM('open','lunas','batal','gabung','gantung') NOT NULL DEFAULT 'open',
   diskon INT NOT NULL DEFAULT 0,
+  gantung_at DATETIME NULL,       -- bill ditinggal tanpa bayar; mejanya dilepas, menunggu dibayar atau dinyatakan kabur
+  gantung_catatan VARCHAR(100) NOT NULL DEFAULT '',
+  gantung_oleh BIGINT NULL,
   shift_id BIGINT NULL,
   dibuat_oleh BIGINT NOT NULL,
   dibuat_at DATETIME NOT NULL,
@@ -182,7 +185,7 @@ CREATE TABLE IF NOT EXISTS pembayaran (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   klien_id BIGINT NOT NULL,
   pesanan_id BIGINT NOT NULL,
-  metode ENUM('tunai','qris','transfer','kasbon') NOT NULL,
+  metode ENUM('tunai','qris','transfer','kasbon','kabur') NOT NULL, -- kabur: kerugian, uangnya tidak pernah diterima
   jumlah INT NOT NULL,
   diterima INT NOT NULL,
   kembalian INT NOT NULL DEFAULT 0,

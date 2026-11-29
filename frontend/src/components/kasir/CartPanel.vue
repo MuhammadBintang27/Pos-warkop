@@ -1,12 +1,14 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useRun } from '@/composables/useRun'
 import { useAuthStore } from '@/stores/auth'
 import { useKasirStore } from '@/stores/kasir'
 import { usePengaturanStore } from '@/stores/pengaturan'
 import { cetakStruk } from '@/utils/cetak'
-import { rp } from '@/utils/format'
+import { konfirmasi } from '@/utils/confirm'
+import { rp, tgl } from '@/utils/format'
 import { gabungTerkirim, printDapur, sisaLokal } from '@/utils/print'
 
 defineProps({ bisaTutup: Boolean, lebar: Boolean })
@@ -14,6 +16,7 @@ const emit = defineEmits(['bayar', 'pisah', 'pindah', 'gabung', 'denah', 'tutup'
 const store = useKasirStore()
 const auth = useAuthStore()
 const toast = useToast()
+const confirm = useConfirm()
 const run = useRun()
 const jam = (d) => new Date(d).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
@@ -45,8 +48,23 @@ const aksi = [
   { label: 'Gabung bill', icon: 'pi pi-clone', command: () => emit('gabung') },
   { label: 'Pisah bill', icon: 'pi pi-share-alt', command: () => emit('pisah') },
   { separator: true },
+  { label: 'Gantung (pelanggan pergi)', icon: 'pi pi-pause-circle', command: () => (gantung.value = '') },
   { label: 'Batalkan pesanan', icon: 'pi pi-trash', command: () => bukaBatal(null) },
 ]
+
+// null = dialog tertutup; string = catatan yang sedang diisi
+const gantung = ref(null)
+async function kirimGantung() {
+  if (await run(() => store.gantung(gantung.value.trim()), 'Bill digantung, meja sudah kosong')) gantung.value = null
+}
+const aktifkan = () => run(() => store.aktifkan(), 'Bill aktif lagi di mejanya')
+const kabur = () =>
+  konfirmasi(confirm, {
+    header: 'Nyatakan pelanggan kabur?',
+    message: `${rp(p.value.total)} dicatat sebagai kerugian dan bill ditutup. Tenant tetap dibayar penuh. Pastikan sudah dicek (CCTV dll).`,
+    label: 'Nyatakan kabur',
+    accept: () => run(() => store.kabur(), 'Dicatat sebagai kerugian kabur'),
+  })
 
 async function simpanDiskon() {
   const nilai = diskon.value || 0
@@ -99,7 +117,7 @@ async function kirim() {
       <span v-if="aktif?.atasNama" class="nama">{{ aktif.atasNama }}</span>
       <span class="kanan">
         <Button
-          v-if="p && auth.isKasir"
+          v-if="p && auth.isKasir && p.status !== 'gantung'"
           icon="pi pi-ellipsis-v"
           text
           rounded
@@ -140,6 +158,16 @@ async function kirim() {
         Bill {{ n + 1 }} <small>{{ rp(b.total) }}</small>
       </button>
     </nav>
+
+    <div v-if="p?.status === 'gantung'" class="gantung">
+      <strong><i class="pi pi-pause-circle" /> Bill gantung sejak {{ tgl(p.gantungAt) }}</strong>
+      <small v-if="p.gantungCatatan">“{{ p.gantungCatatan }}”</small>
+      <small>Bayar bila pelanggan kembali, atau aktifkan lagi bila salah gantung.</small>
+      <span v-if="auth.isKasir" class="tombol">
+        <Button label="Aktifkan lagi" icon="pi pi-replay" size="small" severity="secondary" outlined @click="aktifkan" />
+        <Button v-if="auth.isOwner" label="Nyatakan kabur" icon="pi pi-user-minus" size="small" severity="danger" @click="kabur" />
+      </span>
+    </div>
 
     <div v-if="!aktif" class="empty">
       <i class="pi pi-table" />
@@ -218,6 +246,21 @@ async function kirim() {
 
     <BatalDialog v-model:visible="batal.buka" :item="batal.item" :awal="batal.awal" />
 
+    <Dialog :visible="gantung !== null" modal header="Gantung bill" :style="{ width: '26rem' }" :breakpoints="{ '600px': '96vw' }" @update:visible="gantung = null">
+      <div v-if="gantung !== null" class="stack">
+        <small>Meja dikosongkan untuk tamu lain. Bill tetap tersimpan di Denah Meja › Gantung sampai dibayar atau dinyatakan kabur oleh owner.</small>
+        <label for="gantung-catatan">Catatan (ciri pelanggan, kondisi meja)</label>
+        <InputText id="gantung-catatan" v-model="gantung" maxlength="100" placeholder="mis. 3 orang, jaket hitam" autofocus fluid />
+        <Message v-if="belumKirim" severity="warn" size="small">
+          {{ belumKirim }} item belum dikirim ke dapur dan akan dihapus karena dianggap belum dibuat. Kirim dulu bila sebenarnya sudah disajikan.
+        </Message>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" text @click="gantung = null" />
+        <Button label="Gantung" icon="pi pi-pause-circle" severity="warn" :disabled="!gantung?.trim()" @click="kirimGantung" />
+      </template>
+    </Dialog>
+
     <Dialog :visible="!!edit" modal header="Catatan item" :style="{ width: '24rem' }" @update:visible="edit = null">
       <div v-if="edit" class="stack">
         <strong>{{ edit.item.nama }}</strong>
@@ -231,6 +274,25 @@ async function kirim() {
 </template>
 
 <style scoped>
+.gantung {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #f59e0b 16%, var(--p-content-background));
+  border: 1px solid #f59e0b;
+}
+.gantung small {
+  color: var(--p-text-muted-color);
+}
+.gantung .tombol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
 .cart {
   display: flex;
   flex-direction: column;

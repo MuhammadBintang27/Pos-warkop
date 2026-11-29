@@ -14,11 +14,12 @@ type LabaRugiResponse struct {
 	Pendapatan       int                   `json:"pendapatan"`
 	HPP              int                   `json:"hpp"`
 	Susut            int                   `json:"susut"` // nilai selisih opname; negatif bila stok fisik lebih
-	LabaKotor       int                   `json:"labaKotor"`
+	LabaKotor        int                   `json:"labaKotor"`
 	OmzetTanpaResep  int                   `json:"omzetTanpaResep"` // penjualan sendiri yang menunya belum punya resep, HPP-nya belum terhitung
 	Pengeluaran      []PengeluaranKategori `json:"pengeluaran"`
 	TotalPengeluaran int                   `json:"totalPengeluaran"` // tanpa belanja bahan
 	Gaji             int                   `json:"gaji"`
+	KerugianKabur    int                   `json:"kerugianKabur"` // nilai bill yang dinyatakan kabur; tenant tetap dibayar, pemilik yang menanggung
 	LabaBersih       int                   `json:"labaBersih"`
 }
 

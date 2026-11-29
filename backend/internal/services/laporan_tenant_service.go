@@ -209,7 +209,7 @@ func (s *LaporanTenantService) Harian(kid int64, q dto.HarianQuery) (*dto.Harian
 	}
 	out.Tertunda = []dto.TertundaTenant{}
 	rows, err = s.db.Query(`SELECT COALESCE(i.tenant_id,0), COUNT(DISTINCT p.id), SUM(i.harga*i.qty)
-		FROM pesanan_item i JOIN pesanan p ON p.id=i.pesanan_id AND p.klien_id=? AND p.status='open'
+		FROM pesanan_item i JOIN pesanan p ON p.id=i.pesanan_id AND p.klien_id=? AND p.status IN ('open','gantung')
 		WHERE i.dikirim=1 AND i.closing_id IS NULL GROUP BY i.tenant_id`, kid)
 	if err != nil {
 		return nil, err
@@ -264,7 +264,7 @@ func pilihTalangan(tx *sql.Tx, kid, tenantID int64, ids []int64) ([]talanganBill
 		}
 		seen[id] = true
 		var diskon int
-		if tx.QueryRow("SELECT diskon FROM pesanan WHERE id=? AND klien_id=? AND status='open' FOR UPDATE", id, kid).Scan(&diskon) != nil {
+		if tx.QueryRow("SELECT diskon FROM pesanan WHERE id=? AND klien_id=? AND status IN ('open','gantung') FOR UPDATE", id, kid).Scan(&diskon) != nil {
 			return nil, types.BadRequest(fmt.Sprintf("Bill #%d tidak ditemukan atau sudah dibayar", id))
 		}
 		var kotor, komisi, sub int
@@ -290,7 +290,7 @@ func (s *LaporanTenantService) BelumBayar(kid, tenantID int64) ([]dto.BelumBayar
 	rows, err := s.db.Query(`SELECT p.id, COALESCE(m.nama,''), p.atas_nama, p.dibuat_at, p.diskon,
 		(SELECT COALESCE(SUM(harga*qty),0) FROM pesanan_item WHERE pesanan_id=p.id)
 		FROM pesanan p LEFT JOIN meja m ON m.id=p.meja_id
-		WHERE p.klien_id=? AND p.status='open' AND EXISTS
+		WHERE p.klien_id=? AND p.status IN ('open','gantung') AND EXISTS
 			(SELECT 1 FROM pesanan_item i WHERE i.pesanan_id=p.id AND i.tenant_id=? AND i.dikirim=1 AND i.closing_id IS NULL)
 		ORDER BY p.id`, kid, tenantID)
 	if err != nil {
@@ -317,7 +317,7 @@ func (s *LaporanTenantService) BelumBayar(kid, tenantID int64) ([]dto.BelumBayar
 	if len(daftar) == 0 {
 		return out, nil
 	}
-	rows, err = s.db.Query(`SELECT i.pesanan_id,i.nama,i.opsi,i.qty,i.harga FROM pesanan_item i JOIN pesanan p ON p.id=i.pesanan_id AND p.status='open'
+	rows, err = s.db.Query(`SELECT i.pesanan_id,i.nama,i.opsi,i.qty,i.harga FROM pesanan_item i JOIN pesanan p ON p.id=i.pesanan_id AND p.status IN ('open','gantung')
 		WHERE i.klien_id=? AND i.tenant_id=? AND i.dikirim=1 AND i.closing_id IS NULL ORDER BY i.id`, kid, tenantID)
 	if err != nil {
 		return nil, err

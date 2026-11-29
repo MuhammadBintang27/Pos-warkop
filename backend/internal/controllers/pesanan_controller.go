@@ -214,3 +214,32 @@ func (h *PesananController) Pisah(c *fiber.Ctx) error {
 
 // cetakServer false bila aksi dikirim ulang dari antrean offline HP kasir: tiketnya sudah dicetak HP, jangan dobel.
 func cetakServer(c *fiber.Ctx) bool { return c.Get("X-Offline") != "1" }
+
+// Gantung: alasan berisi catatan kondisi meja (mis. ciri pelanggan) untuk dicek lewat CCTV.
+func (h *PesananController) Gantung(c *fiber.Ctx) error {
+	id, err := utils.ParamID(c, "id")
+	if err != nil {
+		return handleErr(c, err, "")
+	}
+	var req dto.KoreksiRequest
+	if err := middleware.ParseAndValidate(c, &req); err != nil {
+		return err
+	}
+	p, err := h.svc.Gantung(middleware.CurrentUser(c), id, req.Alasan)
+	if err != nil {
+		return handleErr(c, err, "Gantung error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Bill digantung, meja sudah kosong", p)
+}
+
+func (h *PesananController) Aktifkan(c *fiber.Ctx) error {
+	id, err := utils.ParamID(c, "id")
+	if err != nil {
+		return handleErr(c, err, "")
+	}
+	p, err := h.svc.Aktifkan(kid(c), id)
+	if err != nil {
+		return handleErr(c, err, "Aktifkan error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Bill aktif lagi di mejanya", p)
+}

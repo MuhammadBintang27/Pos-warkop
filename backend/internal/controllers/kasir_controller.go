@@ -243,3 +243,15 @@ func (h *KasirController) DetailShift(c *fiber.Ctx) error {
 	}
 	return utils.SendSuccess(c, fiber.StatusOK, "Detail shift berhasil diambil", res)
 }
+
+func (h *KasirController) Kabur(c *fiber.Ctx) error {
+	id, err := utils.ParamID(c, "id")
+	if err != nil {
+		return handleErr(c, err, "")
+	}
+	p, err := h.pembayaran.Kabur(middleware.CurrentUser(c), id)
+	if err != nil {
+		return handleErr(c, err, "Kabur error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Bill dicatat sebagai kerugian kabur", p)
+}

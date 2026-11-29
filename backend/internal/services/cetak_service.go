@@ -144,7 +144,7 @@ func (s *CetakService) CetakStruk(kid, pesananID int64) (bool, error) {
 	judul := "STRUK"
 	switch p.Status {
 	case types.StatusLunas:
-	case types.StatusOpen:
+	case types.StatusOpen, types.StatusGantung:
 		judul = "BILL"
 	default:
 		return false, types.BadRequest("Pesanan yang dibatalkan tidak bisa dicetak")

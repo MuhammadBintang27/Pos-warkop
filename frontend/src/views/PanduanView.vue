@@ -138,6 +138,18 @@ const TOPIK = [
         ],
       },
       {
+        sub: 'Pelanggan pergi tanpa bayar (meja gantung)',
+        roles: ['kasir', 'owner'],
+        langkah: [
+          'Meja terisi yang terlalu lama tampil kuning (lebih dari 1 jam) atau merah (lebih dari 2 jam) di **Denah Meja**.',
+          'Bila pelanggannya sudah tidak ada, buka bill-nya, menu titik tiga › **Gantung**, isi catatan (ciri pelanggan). Meja langsung kosong untuk tamu lain.',
+          'Item yang belum dikirim ke dapur dihapus karena belum dibuat. Item terkirim tetap jadi hak tenant dan bisa ditalangi saat closing tenant hari itu.',
+          'Bill gantung ada di **Denah Meja › Gantung**. Bila pelanggan kembali, tekan **Lanjut ke pembayaran** seperti biasa. Bila salah gantung, tekan **Aktifkan lagi**.',
+          'Setelah dicek (CCTV dll), owner menekan **Nyatakan kabur**: nilainya jadi kerugian pemilik di laporan dan laba rugi, tenant tetap dibayar penuh.',
+          'Saat tutup shift, kasir diingatkan bila masih ada bill gantung. Shift tetap bisa ditutup.',
+        ],
+      },
+      {
         sub: 'Bill sudah lunas',
         roles: ['owner'],
         langkah: [

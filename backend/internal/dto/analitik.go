@@ -16,6 +16,19 @@ type AnalitikResponse struct {
 	Karyawan         []KinerjaKaryawan `json:"karyawan"`
 	Kasbon           []KasbonUmur      `json:"kasbon"`
 	Stok             []StokNilai       `json:"stok"`
+	KaburDaftar      []KaburBill       `json:"kaburDaftar"`
+}
+
+type KaburBill struct {
+	PesananID int64      `json:"pesananId"`
+	MejaNama  string     `json:"mejaNama"`
+	AtasNama  string     `json:"atasNama"`
+	Nilai     int        `json:"nilai"`
+	Catatan   string     `json:"catatan"`
+	DibuatAt  time.Time  `json:"dibuatAt"`
+	GantungAt *time.Time `json:"gantungAt"`
+	KaburAt   time.Time  `json:"kaburAt"`
+	Oleh      string     `json:"oleh"` // owner yang menyatakan kabur
 }
 
 // RingkasanPeriode: laba memakai rumus yang sama dengan Laba Rugi (pendapatan = penjualan sendiri + komisi tenant).
@@ -27,6 +40,7 @@ type RingkasanPeriode struct {
 	HPP        int `json:"hpp"`
 	LabaKotor  int `json:"labaKotor"`
 	LabaBersih int `json:"labaBersih"`
+	Kabur      int `json:"kabur"` // kerugian bill kabur, sudah dikurangkan dari laba bersih
 }
 
 type TrenHari struct {
@@ -37,6 +51,7 @@ type TrenHari struct {
 	HPP        int    `json:"hpp"`   // termasuk bahan susut
 	Biaya      int    `json:"biaya"` // pengeluaran operasional + gaji
 	LabaKotor  int    `json:"labaKotor"`
+	Kabur      int    `json:"kabur"`
 	LabaBersih int    `json:"labaBersih"`
 }
 

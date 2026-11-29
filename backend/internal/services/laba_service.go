@@ -22,6 +22,10 @@ const itemLunasSQL = `FROM pesanan_item i
 	JOIN shift sh ON sh.id=p.shift_id AND sh.buka_at>=? AND sh.buka_at<?
 	LEFT JOIN tenant t ON t.id=i.tenant_id`
 
+// nilai bill kabur per hari kerja shift bill itu ditutup, sama dengan dasar tanggal pendapatannya
+const kaburSQL = `SELECT COALESCE(SUM(b.jumlah),0) FROM pembayaran b JOIN pesanan p ON p.id=b.pesanan_id AND p.status='lunas'
+	JOIN shift sh ON sh.id=p.shift_id WHERE p.klien_id=? AND b.metode='kabur' AND sh.buka_at>=? AND sh.buka_at<?`
+
 const milikSendiriSQL = "COALESCE(t.milik_sendiri,1)=1"
 
 func bulat(f float64) int { return int(math.Round(f)) }
@@ -29,7 +33,8 @@ func bulat(f float64) int { return int(math.Round(f)) }
 func hitungLaba(r *dto.LabaRugiResponse) {
 	r.Pendapatan = r.PenjualanSendiri + r.KomisiTenant
 	r.LabaKotor = r.Pendapatan - r.HPP - r.Susut
-	r.LabaBersih = r.LabaKotor - r.TotalPengeluaran - r.Gaji
+	// penjualan bill kabur sudah ikut di pendapatan, padahal uangnya tidak pernah masuk
+	r.LabaBersih = r.LabaKotor - r.TotalPengeluaran - r.Gaji - r.KerugianKabur
 }
 
 // LabaRugi: pendapatan = penjualan tenant milik sendiri + komisi tenant lain; HPP dari salinan biaya bahan saat dipesan;
@@ -110,6 +115,9 @@ func (s *LabaService) LabaRugi(kid int64, dari, sampai string) (*dto.LabaRugiRes
 
 	if err := s.db.QueryRow(`SELECT COALESCE(SUM(pokok+tunjangan+bonus-potongan),0) FROM gaji_slip
 		WHERE klien_id=? AND status='dibayar' AND dibayar_at>=? AND dibayar_at<?`, kid, from, to).Scan(&out.Gaji); err != nil {
+		return nil, err
+	}
+	if err := s.db.QueryRow(kaburSQL, kid, from, to).Scan(&out.KerugianKabur); err != nil {
 		return nil, err
 	}
 	hitungLaba(out)

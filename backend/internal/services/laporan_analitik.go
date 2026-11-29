@@ -36,6 +36,7 @@ func (s *LaporanService) Analitik(kid int64, dari, sampai, bagian string) (*dto.
 			return nil, err
 		}
 		out.Sebelumnya = ringkas(prev)
+		jalan = []langkah{s.kaburDaftar}
 	case "waktu":
 		jalan = []langkah{s.jamRamai, s.kategori, s.perTenant}
 	case "karyawan":
@@ -62,6 +63,7 @@ func ringkas(tren []dto.TrenHari) dto.RingkasanPeriode {
 		r.HPP += t.HPP
 		r.LabaKotor += t.LabaKotor
 		r.LabaBersih += t.LabaBersih
+		r.Kabur += t.Kabur
 	}
 	if r.Transaksi > 0 {
 		r.RataRata = r.Omzet / r.Transaksi
@@ -151,6 +153,11 @@ func (s *LaporanService) tren(kid int64, from, to time.Time) ([]dto.TrenHari, er
 	if err != nil {
 		return nil, err
 	}
+	kabur, err := s.perTanggal(`SELECT DATE(sh.buka_at), SUM(b.jumlah) FROM pembayaran b JOIN pesanan p ON p.id=b.pesanan_id AND p.status='lunas'
+		JOIN shift sh ON sh.id=p.shift_id WHERE p.klien_id=? AND b.metode='kabur' AND sh.buka_at>=? AND sh.buka_at<? GROUP BY 1`, kid, from, to)
+	if err != nil {
+		return nil, err
+	}
 	gaji, err := s.perTanggal(`SELECT DATE(dibayar_at), SUM(pokok+tunjangan+bonus-potongan) FROM gaji_slip
 		WHERE klien_id=? AND status='dibayar' AND dibayar_at>=? AND dibayar_at<? GROUP BY 1`, kid, from, to)
 	if err != nil {
@@ -170,9 +177,10 @@ func (s *LaporanService) tren(kid int64, from, to time.Time) ([]dto.TrenHari, er
 			Tanggal: k, Omzet: bulat(nilai(omzet, k)), Transaksi: bulat(nilai(trx, k)), Pendapatan: pendapatan[k],
 			HPP:   bulat(nilai(hpp, k) + nilai(susut, k)),
 			Biaya: bulat(nilai(biaya, k) + nilai(gaji, k)),
+			Kabur: bulat(nilai(kabur, k)),
 		}
 		t.LabaKotor = t.Pendapatan - t.HPP
-		t.LabaBersih = t.LabaKotor - t.Biaya
+		t.LabaBersih = t.LabaKotor - t.Biaya - t.Kabur
 		out = append(out, t)
 	}
 	return out, nil
@@ -423,5 +431,26 @@ func (s *LaporanService) stokNilai(out *dto.AnalitikResponse, kid int64, from, t
 		out.Stok = append(out.Stok, b)
 	}
 	sort.Slice(out.Stok, func(a, b int) bool { return out.Stok[a].Nilai > out.Stok[b].Nilai })
+	return rows.Err()
+}
+
+// kaburDaftar: bill yang dinyatakan kabur dalam rentang (hari kerja shift saat dinyatakan), terbaru dulu.
+func (s *LaporanService) kaburDaftar(out *dto.AnalitikResponse, kid int64, from, to time.Time) error {
+	rows, err := s.db.Query(`SELECT p.id, COALESCE(m.nama,''), p.atas_nama, b.jumlah, p.gantung_catatan, p.dibuat_at, p.gantung_at, b.at, COALESCE(u.nama,'')
+		FROM pembayaran b JOIN pesanan p ON p.id=b.pesanan_id AND p.status='lunas'
+		JOIN shift sh ON sh.id=p.shift_id LEFT JOIN meja m ON m.id=p.meja_id LEFT JOIN users u ON u.id=b.diterima_oleh
+		WHERE p.klien_id=? AND b.metode='kabur' AND sh.buka_at>=? AND sh.buka_at<? ORDER BY b.at DESC`, kid, from, to)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out.KaburDaftar = []dto.KaburBill{}
+	for rows.Next() {
+		var k dto.KaburBill
+		if err := rows.Scan(&k.PesananID, &k.MejaNama, &k.AtasNama, &k.Nilai, &k.Catatan, &k.DibuatAt, &k.GantungAt, &k.KaburAt, &k.Oleh); err != nil {
+			return err
+		}
+		out.KaburDaftar = append(out.KaburDaftar, k)
+	}
 	return rows.Err()
 }

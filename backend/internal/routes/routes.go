@@ -90,6 +90,9 @@ func RegisterPesananRoutes(r fiber.Router, h *controllers.PesananController, k *
 	r.Post("/pesanan/:id/gabung", authed, kasir, h.Gabung)
 	r.Post("/pesanan/:id/pisah", authed, kasir, h.Pisah)
 	r.Post("/pesanan/:id/bayar", authed, kasir, idem, k.Bayar)
+	r.Post("/pesanan/:id/gantung", authed, kasir, middleware.Audit("Gantung bill"), h.Gantung)
+	r.Post("/pesanan/:id/aktifkan", authed, kasir, middleware.Audit("Aktifkan bill gantung"), h.Aktifkan)
+	r.Post("/pesanan/:id/kabur", authed, owner, middleware.Audit("Bill kabur"), k.Kabur)
 	r.Post("/pesanan/:id/buka-ulang", authed, owner, middleware.Audit("Buka ulang bill"), k.BukaUlang)
 	r.Post("/pesanan/:id/refund", authed, owner, middleware.Audit("Refund bill"), k.Refund)
 }

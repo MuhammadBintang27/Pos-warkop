@@ -9,7 +9,7 @@ import (
 type RiwayatQuery struct {
 	Dari   string `json:"dari" query:"dari"`
 	Sampai string `json:"sampai" query:"sampai"`
-	Status string `json:"status" query:"status" validate:"omitempty,oneof=open lunas batal"`
+	Status string `json:"status" query:"status" validate:"omitempty,oneof=open gantung lunas batal"`
 	Q      string `json:"q" query:"q" validate:"max=100"`
 	Oleh   int64  `json:"oleh" query:"oleh" validate:"gte=0"`
 	Tenant int64  `json:"tenant" query:"tenant" validate:"gte=0"` // hanya bill yang memuat item tenant ini

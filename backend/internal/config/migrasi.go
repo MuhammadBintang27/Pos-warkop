@@ -23,6 +23,15 @@ var kolomBaru = []struct{ tabel, kolom, definisi string }{
 	{"pesanan_item", "diproses_at", "DATETIME NULL AFTER closing_id"},
 	{"cetak_job", "diabaikan_oleh", "VARCHAR(100) NULL AFTER selesai_at"},
 	{"tenant", "warna", "VARCHAR(7) NOT NULL DEFAULT '' AFTER printer_id"},
+	{"pesanan", "gantung_at", "DATETIME NULL AFTER diskon"},
+	{"pesanan", "gantung_catatan", "VARCHAR(100) NOT NULL DEFAULT '' AFTER gantung_at"},
+	{"pesanan", "gantung_oleh", "BIGINT NULL AFTER gantung_catatan"},
+}
+
+// enumBaru: nilai ENUM yang ditambahkan setelah tabelnya ada; definisi lengkap kolomnya dipasang ulang bila nilainya belum ada.
+var enumBaru = []struct{ tabel, kolom, nilai, definisi string }{
+	{"pesanan", "status", "gantung", "ENUM('open','lunas','batal','gabung','gantung') NOT NULL DEFAULT 'open'"},
+	{"pembayaran", "metode", "kabur", "ENUM('tunai','qris','transfer','kasbon','kabur') NOT NULL"},
 }
 
 func tambahKolom(db *sql.DB) error {
@@ -37,6 +46,19 @@ func tambahKolom(db *sql.DB) error {
 		}
 		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE `%s` ADD COLUMN `%s` %s", k.tabel, k.kolom, k.definisi)); err != nil {
 			return fmt.Errorf("tambah kolom %s.%s: %w", k.tabel, k.kolom, err)
+		}
+	}
+	for _, e := range enumBaru {
+		var ada int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+			WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? AND COLUMN_TYPE LIKE ?`, e.tabel, e.kolom, "%'"+e.nilai+"'%").Scan(&ada); err != nil {
+			return err
+		}
+		if ada > 0 {
+			continue
+		}
+		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE `%s` MODIFY `%s` %s", e.tabel, e.kolom, e.definisi)); err != nil {
+			return fmt.Errorf("ubah enum %s.%s: %w", e.tabel, e.kolom, err)
 		}
 	}
 	return nil

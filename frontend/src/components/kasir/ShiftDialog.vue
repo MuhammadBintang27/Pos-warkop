@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { post } from '@/api/http'
 import { useRun } from '@/composables/useRun'
 import { useKasirStore } from '@/stores/kasir'
@@ -8,6 +8,12 @@ import { rp, tgl } from '@/utils/format'
 const visible = defineModel('visible')
 const store = useKasirStore()
 const run = useRun()
+// bill gantung tidak menghalangi tutup shift, hanya diingatkan
+const gantung = computed(() => {
+  const d = store.denah
+  const semua = [...(d.meja ?? []).flatMap((m) => m.gantung ?? []), ...(d.takeawayGantung ?? [])]
+  return { n: semua.length, nilai: semua.reduce((s, p) => s + p.total, 0) }
+})
 
 const nominal = ref(0)
 const hasil = ref(null)
@@ -59,6 +65,10 @@ async function tutup() {
       <label>Uang tunai di laci saat ini</label>
       <MoneyInput v-model="nominal" />
       <small>Sistem menghitung kas yang seharusnya ada, lalu menampilkan selisihnya.</small>
+      <Message v-if="gantung.n" severity="warn" size="small">
+        Ada {{ gantung.n }} bill gantung ({{ rp(gantung.nilai) }}). Shift tetap bisa ditutup, bill gantung bisa diselesaikan
+        di shift berikutnya lewat Denah Meja › Gantung.
+      </Message>
     </div>
 
     <div v-else class="stack">

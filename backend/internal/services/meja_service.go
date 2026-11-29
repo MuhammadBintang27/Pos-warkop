@@ -20,7 +20,7 @@ func NewMejaService(db *sql.DB, hub *EventHub) *MejaService {
 }
 
 func (s *MejaService) Denah(kid int64) (*dto.DenahResponse, error) {
-	out := &dto.DenahResponse{Area: []dto.AreaResponse{}, Meja: []*dto.MejaResponse{}, Takeaway: []dto.PesananRingkas{}}
+	out := &dto.DenahResponse{Area: []dto.AreaResponse{}, Meja: []*dto.MejaResponse{}, Takeaway: []dto.PesananRingkas{}, TakeawayGantung: []dto.PesananRingkas{}}
 	byID := map[int64]*dto.MejaResponse{}
 
 	rows, err := s.db.Query("SELECT id,nama,urutan FROM area WHERE klien_id=? AND aktif=1 ORDER BY urutan,id", kid)
@@ -42,7 +42,7 @@ func (s *MejaService) Denah(kid int64) (*dto.DenahResponse, error) {
 		return nil, err
 	}
 	for rows.Next() {
-		m := &dto.MejaResponse{Pesanan: []dto.PesananRingkas{}}
+		m := &dto.MejaResponse{Pesanan: []dto.PesananRingkas{}, Gantung: []dto.PesananRingkas{}}
 		if err := rows.Scan(&m.ID, &m.Nama, &m.AreaID, &m.PosX, &m.PosY); err != nil {
 			rows.Close()
 			return nil, err
@@ -51,9 +51,9 @@ func (s *MejaService) Denah(kid int64) (*dto.DenahResponse, error) {
 	}
 	rows.Close()
 
-	rows, err = s.db.Query(`SELECT p.id, p.meja_id, p.atas_nama, COALESCE(SUM(i.harga*i.qty),0)-p.diskon, p.dibuat_at
+	rows, err = s.db.Query(`SELECT p.id, p.meja_id, p.atas_nama, COALESCE(SUM(i.harga*i.qty),0)-p.diskon, p.dibuat_at, p.status='gantung'
 		FROM pesanan p LEFT JOIN pesanan_item i ON i.pesanan_id=p.id
-		WHERE p.klien_id=? AND p.status='open' GROUP BY p.id HAVING COUNT(i.id) > 0 ORDER BY p.id`, kid)
+		WHERE p.klien_id=? AND p.status IN ('open','gantung') GROUP BY p.id HAVING COUNT(i.id) > 0 ORDER BY p.id`, kid)
 	if err != nil {
 		return nil, err
 	}
@@ -61,13 +61,23 @@ func (s *MejaService) Denah(kid int64) (*dto.DenahResponse, error) {
 	for rows.Next() {
 		var p dto.PesananRingkas
 		var mejaID *int64
-		if err := rows.Scan(&p.ID, &mejaID, &p.AtasNama, &p.Total, &p.DibuatAt); err != nil {
+		var gantung bool
+		if err := rows.Scan(&p.ID, &mejaID, &p.AtasNama, &p.Total, &p.DibuatAt, &gantung); err != nil {
 			return nil, err
 		}
-		if mejaID == nil {
-			out.Takeaway = append(out.Takeaway, p)
-		} else if m := byID[*mejaID]; m != nil {
+		m := (*dto.MejaResponse)(nil)
+		if mejaID != nil {
+			m = byID[*mejaID]
+		}
+		switch {
+		case m != nil && gantung:
+			m.Gantung = append(m.Gantung, p)
+		case m != nil:
 			m.Pesanan = append(m.Pesanan, p)
+		case gantung: // tanpa meja, atau mejanya sudah dihapus: tetap tampil supaya tidak terlupa
+			out.TakeawayGantung = append(out.TakeawayGantung, p)
+		case mejaID == nil:
+			out.Takeaway = append(out.Takeaway, p)
 		}
 	}
 	return out, rows.Err()

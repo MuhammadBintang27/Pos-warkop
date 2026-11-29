@@ -45,9 +45,9 @@ func TestHitungSlip(t *testing.T) {
 }
 
 func TestHitungLaba(t *testing.T) {
-	r := &dto.LabaRugiResponse{PenjualanSendiri: 1000000, KomisiTenant: 100000, HPP: 400000, TotalPengeluaran: 150000, Gaji: 300000}
+	r := &dto.LabaRugiResponse{PenjualanSendiri: 1000000, KomisiTenant: 100000, HPP: 400000, TotalPengeluaran: 150000, Gaji: 300000, KerugianKabur: 50000}
 	hitungLaba(r)
-	if r.Pendapatan != 1100000 || r.LabaKotor != 700000 || r.LabaBersih != 250000 {
+	if r.Pendapatan != 1100000 || r.LabaKotor != 700000 || r.LabaBersih != 200000 {
 		t.Errorf("laba salah: %+v", r)
 	}
 }

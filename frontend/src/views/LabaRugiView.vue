@@ -73,6 +73,7 @@ const { cari: cariMargin, hasil: marginDicari } = useCari(margins, 'nama')
           <div class="baris"><span>{{ labelKategori(k.kategori) }}</span><span>-{{ rp(k.total) }}</span></div>
         </template>
         <div class="baris"><span>Gaji karyawan (yang dibayar)</span><span>-{{ rp(data.gaji) }}</span></div>
+        <div v-if="data.kerugianKabur" class="baris"><span>Kerugian pelanggan kabur</span><span>-{{ rp(data.kerugianKabur) }}</span></div>
         <div class="baris total akhir"><span>Laba bersih</span><span>{{ rp(data.labaBersih) }}</span></div>
         <small class="hint">
           Belanja bahan tidak dikurangkan lagi karena sudah masuk HPP lewat bahan yang terpakai. HPP memakai harga rata-rata bahan saat dipesan, atau harga modal untuk menu tanpa resep. Bahan susut adalah stok yang hilang saat opname, dinilai dengan harga rata-rata saat itu.

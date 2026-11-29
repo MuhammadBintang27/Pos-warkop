@@ -111,20 +111,22 @@ type PembayaranResponse struct {
 }
 
 type PesananResponse struct {
-	ID         int64                `json:"id"`
-	MejaID     *int64               `json:"mejaId"`
-	MejaNama   string               `json:"mejaNama"`
-	AtasNama   string               `json:"atasNama"`
-	Status     types.PesananStatus  `json:"status"`
-	Diskon     int                  `json:"diskon"`
-	Subtotal   int                  `json:"subtotal"`
-	Total      int                  `json:"total"`
-	DibuatAt   time.Time            `json:"dibuatAt"`
-	LunasAt    *time.Time           `json:"lunasAt"`
-	Kasir      string               `json:"kasir,omitempty"`
-	Items      []ItemResponse       `json:"items"`
-	Pembayaran []PembayaranResponse `json:"pembayaran"`
-	Pembatalan []PembatalanResponse `json:"pembatalan"`
+	ID             int64                `json:"id"`
+	MejaID         *int64               `json:"mejaId"`
+	MejaNama       string               `json:"mejaNama"`
+	AtasNama       string               `json:"atasNama"`
+	Status         types.PesananStatus  `json:"status"`
+	Diskon         int                  `json:"diskon"`
+	Subtotal       int                  `json:"subtotal"`
+	Total          int                  `json:"total"`
+	DibuatAt       time.Time            `json:"dibuatAt"`
+	LunasAt        *time.Time           `json:"lunasAt"`
+	GantungAt      *time.Time           `json:"gantungAt"`
+	GantungCatatan string               `json:"gantungCatatan"`
+	Kasir          string               `json:"kasir,omitempty"`
+	Items          []ItemResponse       `json:"items"`
+	Pembayaran     []PembayaranResponse `json:"pembayaran"`
+	Pembatalan     []PembatalanResponse `json:"pembatalan"`
 }
 
 type BatalResponse struct {

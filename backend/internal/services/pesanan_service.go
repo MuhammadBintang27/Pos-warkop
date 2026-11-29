@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,9 +64,9 @@ func NewPesananService(db *sql.DB, hub *EventHub, cetak *CetakService, push *Pus
 
 func loadPesanan(q querier, kid, id int64) (*dto.PesananResponse, error) {
 	p := &dto.PesananResponse{Items: []dto.ItemResponse{}, Pembayaran: []dto.PembayaranResponse{}, Pembatalan: []dto.PembatalanResponse{}}
-	err := q.QueryRow(`SELECT p.id,p.meja_id,COALESCE(m.nama,''),p.atas_nama,p.status,p.diskon,p.dibuat_at,p.lunas_at
+	err := q.QueryRow(`SELECT p.id,p.meja_id,COALESCE(m.nama,''),p.atas_nama,p.status,p.diskon,p.dibuat_at,p.lunas_at,p.gantung_at,p.gantung_catatan
 		FROM pesanan p LEFT JOIN meja m ON m.id=p.meja_id WHERE p.id=? AND p.klien_id=?`, id, kid).
-		Scan(&p.ID, &p.MejaID, &p.MejaNama, &p.AtasNama, &p.Status, &p.Diskon, &p.DibuatAt, &p.LunasAt)
+		Scan(&p.ID, &p.MejaID, &p.MejaNama, &p.AtasNama, &p.Status, &p.Diskon, &p.DibuatAt, &p.LunasAt, &p.GantungAt, &p.GantungCatatan)
 	if err == sql.ErrNoRows {
 		return nil, types.NotFound("Pesanan")
 	}
@@ -132,6 +133,11 @@ func loadPesanan(q querier, kid, id int64) (*dto.PesananResponse, error) {
 
 // lockOpen mengunci baris pesanan dan memastikan masih open, supaya dua perangkat tidak saling menimpa.
 func lockOpen(tx *sql.Tx, kid, id int64) (pesananRow, error) {
+	return lockStatus(tx, kid, id, types.StatusOpen)
+}
+
+// lockStatus mengunci pesanan dan memastikan statusnya salah satu dari boleh.
+func lockStatus(tx *sql.Tx, kid, id int64, boleh ...types.PesananStatus) (pesananRow, error) {
 	var p pesananRow
 	var status types.PesananStatus
 	err := tx.QueryRow("SELECT id,meja_id,atas_nama,status,diskon FROM pesanan WHERE id=? AND klien_id=? FOR UPDATE", id, kid).
@@ -142,7 +148,7 @@ func lockOpen(tx *sql.Tx, kid, id int64) (pesananRow, error) {
 	if err != nil {
 		return p, err
 	}
-	if status != types.StatusOpen {
+	if !slices.Contains(boleh, status) {
 		return p, types.BadRequest("Pesanan sudah " + string(status))
 	}
 	return p, nil
@@ -858,4 +864,92 @@ func (s *PesananService) antrekan(tx *sql.Tx, kid int64, jenis string, t *dto.Ki
 		return map[int64]bool{}, nil
 	}
 	return s.cetak.Antrekan(tx, kid, jenis, t)
+}
+
+// Gantung melepas meja dari bill yang ditinggal tanpa bayar, supaya meja bisa dipakai tamu lain sambil dicek (CCTV dll).
+// Item yang belum dikirim dihapus karena belum dibuat (stok kembali); item terkirim tetap ditagih dan tetap hak tenant,
+// jadi bisa ditalangi saat closing tenant seperti bill terbuka.
+func (s *PesananService) Gantung(actor *utils.JWTPayload, id int64, catatan string) (*dto.PesananResponse, error) {
+	kid := actor.KlienID
+	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
+		p, err := lockOpen(tx, kid, id)
+		if err != nil {
+			return err
+		}
+		type item struct {
+			id, menuID int64
+			qty        int
+			dikirim    bool
+		}
+		rows, err := tx.Query("SELECT id,menu_id,qty,dikirim FROM pesanan_item WHERE pesanan_id=? AND klien_id=? FOR UPDATE", id, kid)
+		if err != nil {
+			return err
+		}
+		var items []item
+		terkirim := false
+		for rows.Next() {
+			var i item
+			if err := rows.Scan(&i.id, &i.menuID, &i.qty, &i.dikirim); err != nil {
+				rows.Close()
+				return err
+			}
+			items, terkirim = append(items, i), terkirim || i.dikirim
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if !terkirim {
+			return types.BadRequest("Belum ada item yang dikirim ke dapur, jadi tidak ada kerugian. Batalkan saja bill ini")
+		}
+		for _, i := range items {
+			if i.dikirim {
+				continue
+			}
+			if err := adjustStok(tx, kid, i.menuID, i.qty); err != nil {
+				return err
+			}
+			if err := pakaiBahan(tx, kid, i.id, -i.qty); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("DELETE FROM pesanan_item WHERE id=? AND klien_id=?", i.id, kid); err != nil {
+				return err
+			}
+		}
+		if err := clampDiskon(tx, kid, id, p.Diskon); err != nil {
+			return err
+		}
+		_, err = tx.Exec("UPDATE pesanan SET status='gantung', gantung_at=?, gantung_catatan=?, gantung_oleh=? WHERE id=? AND klien_id=?",
+			time.Now(), strings.TrimSpace(catatan), actor.UserID, id, kid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.result(kid, id, "pesanan", "meja", "menu")
+}
+
+// Aktifkan mengembalikan bill gantung menjadi bill terbuka di mejanya (mis. salah gantung, pelanggannya ternyata masih ada).
+func (s *PesananService) Aktifkan(kid, id int64) (*dto.PesananResponse, error) {
+	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
+		p, err := lockStatus(tx, kid, id, types.StatusGantung)
+		if err != nil {
+			return err
+		}
+		if p.MejaID.Valid {
+			var dipakai int
+			if err := tx.QueryRow("SELECT COUNT(*) FROM pesanan WHERE klien_id=? AND meja_id=? AND status='open'", kid, p.MejaID.Int64).Scan(&dipakai); err != nil {
+				return err
+			}
+			if dipakai > 0 {
+				return types.BadRequest("Mejanya sudah dipakai bill lain. Bayar langsung dari bill gantung ini, atau pindahkan bill di meja itu dulu")
+			}
+		}
+		_, err = tx.Exec("UPDATE pesanan SET status='open', gantung_at=NULL, gantung_catatan='', gantung_oleh=NULL WHERE id=? AND klien_id=?", id, kid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.result(kid, id, "pesanan", "meja")
 }

@@ -66,7 +66,8 @@ func (s *PembayaranService) Bayar(actor *utils.JWTPayload, id int64, req dto.Bay
 		if err != nil {
 			return err
 		}
-		if _, err := lockOpen(tx, kid, id); err != nil {
+		// bill gantung yang pelanggannya kembali dibayar langsung tanpa dibuka ulang di mejanya
+		if _, err := lockStatus(tx, kid, id, types.StatusOpen, types.StatusGantung); err != nil {
 			return err
 		}
 		p, err := loadPesanan(tx, kid, id)
@@ -90,6 +91,39 @@ func (s *PembayaranService) Bayar(actor *utils.JWTPayload, id int64, req dto.Bay
 			}
 			if _, err := tx.Exec(`INSERT INTO pembayaran (klien_id,pesanan_id,metode,jumlah,diterima,kembalian,pelanggan_id,diterima_oleh,shift_id,at)
 				VALUES (?,?,?,?,?,?,?,?,?,?)`, kid, id, r.Metode, r.Jumlah, r.Diterima, r.Kembalian, r.PelangganID, actor.UserID, shiftID, now); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec("UPDATE pesanan SET status='lunas', lunas_at=?, shift_id=? WHERE id=? AND klien_id=?", now, shiftID, id, kid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.hub.Publish(kid, "pesanan", "meja")
+	return loadPesanan(s.db, kid, id)
+}
+
+// Kabur menutup bill gantung sebagai kerugian pemilik: bill dicatat lunas dengan pembayaran metode kabur yang uangnya
+// tidak pernah diterima. Karena tetap lunas, item tenant tetap terhitung terjual (tenant dibayar penuh), kas shift tidak berubah.
+func (s *PembayaranService) Kabur(actor *utils.JWTPayload, id int64) (*dto.PesananResponse, error) {
+	kid := actor.KlienID
+	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
+		shiftID, err := activeShiftID(tx, kid)
+		if err != nil {
+			return err
+		}
+		if _, err := lockStatus(tx, kid, id, types.StatusGantung); err != nil {
+			return err
+		}
+		p, err := loadPesanan(tx, kid, id)
+		if err != nil {
+			return err
+		}
+		now := time.Now()
+		if p.Total > 0 {
+			if _, err := tx.Exec(`INSERT INTO pembayaran (klien_id,pesanan_id,metode,jumlah,diterima,kembalian,pelanggan_id,diterima_oleh,shift_id,at)
+				VALUES (?,?,?,?,0,0,NULL,?,?,?)`, kid, id, types.MetodeKabur, p.Total, actor.UserID, shiftID, now); err != nil {
 				return err
 			}
 		}

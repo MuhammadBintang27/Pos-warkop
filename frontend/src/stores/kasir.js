@@ -31,7 +31,7 @@ export const useKasirStore = defineStore('kasir', () => {
     if (!pesanan.value) return
     try {
       const p = await get(path())
-      pesanan.value = p.status === 'open' ? p : null
+      pesanan.value = p.status === 'open' || p.status === 'gantung' ? p : null
     } catch {
       pesanan.value = null
     }
@@ -119,6 +119,17 @@ export const useKasirStore = defineStore('kasir', () => {
     loadDenah().catch(() => {})
   })
 
+  // gantung: pelanggan pergi tanpa bayar, meja dilepas; bill menunggu dibayar, diaktifkan lagi, atau dinyatakan kabur (owner)
+  async function gantung(alasan) {
+    await post(path('/gantung'), { alasan })
+    pesanan.value = null
+  }
+  const aktifkan = async () => (pesanan.value = await post(path('/aktifkan')))
+  async function kabur() {
+    await post(path('/kabur'))
+    pesanan.value = null
+  }
+
   async function bayar(pembayaran) {
     const lunas = await post(path('/bayar'), { pembayaran })
     pesanan.value = null
@@ -130,5 +141,6 @@ export const useKasirStore = defineStore('kasir', () => {
     loadMenu, loadTenant, loadCetak, loadDenah, loadShift, refreshPesanan,
     bukaMeja, bukaPesanan, baru, tutup,
     addItem, updateItem, hapusItem, setDiskon, kirim, pindah, gabung, pisah, batal, batalItem, bayar,
+    gantung, aktifkan, kabur,
   }
 })

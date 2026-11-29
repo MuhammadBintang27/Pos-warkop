@@ -123,6 +123,7 @@ type MejaResponse struct {
 	PosX    *float64         `json:"posX"`
 	PosY    *float64         `json:"posY"`
 	Pesanan []PesananRingkas `json:"pesanan"`
+	Gantung []PesananRingkas `json:"gantung"` // bill gantung yang berasal dari meja ini; mejanya sendiri sudah bebas
 }
 
 type PosisiMeja struct {
@@ -136,9 +137,10 @@ type PosisiRequest struct {
 }
 
 type DenahResponse struct {
-	Area     []AreaResponse   `json:"area"`
-	Meja     []*MejaResponse  `json:"meja"`
-	Takeaway []PesananRingkas `json:"takeaway"`
+	Area            []AreaResponse   `json:"area"`
+	Meja            []*MejaResponse  `json:"meja"`
+	Takeaway        []PesananRingkas `json:"takeaway"`
+	TakeawayGantung []PesananRingkas `json:"takeawayGantung"`
 	// Detail: isi lengkap tiap bill terbuka, hanya bila diminta (?detail=1) oleh HP kasir untuk disimpan sebagai data offline.
 	Detail []*PesananResponse `json:"detail,omitempty"`
 }

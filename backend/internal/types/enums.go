@@ -29,10 +29,11 @@ var KasirUp = []Role{RoleKasir, RoleOwner}
 type PesananStatus string
 
 const (
-	StatusOpen   PesananStatus = "open"
-	StatusLunas  PesananStatus = "lunas"
-	StatusBatal  PesananStatus = "batal"
-	StatusGabung PesananStatus = "gabung"
+	StatusOpen    PesananStatus = "open"
+	StatusLunas   PesananStatus = "lunas"
+	StatusBatal   PesananStatus = "batal"
+	StatusGabung  PesananStatus = "gabung"
+	StatusGantung PesananStatus = "gantung" // ditinggal tanpa bayar, menunggu dibayar atau dinyatakan kabur
 )
 
 type Metode string
@@ -42,6 +43,7 @@ const (
 	MetodeQris     Metode = "qris"
 	MetodeTransfer Metode = "transfer"
 	MetodeKasbon   Metode = "kasbon"
+	MetodeKabur    Metode = "kabur" // hanya lewat PembayaranService.Kabur (owner), sengaja tidak lolos Valid()
 )
 
 func (r Role) Valid() bool {

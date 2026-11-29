@@ -306,6 +306,7 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
           <StatCard icon="pi pi-chart-line" label="Laba kotor" :value="rp(r.labaKotor)" :delta="delta('labaKotor')" />
           <StatCard icon="pi pi-check-circle" label="Laba bersih" :value="rp(r.labaBersih)" :delta="delta('labaBersih')" />
           <StatCard icon="pi pi-arrow-up-right" label="Pengeluaran" :value="rp(data.pengeluaran)" />
+          <StatCard icon="pi pi-user-minus" label="Kerugian kabur" :value="rp(r.kabur)" />
         </div>
         <small class="none">Dibanding {{ an.sebelumnyaDari }} s/d {{ an.sebelumnyaSampai }}. Laba memakai rumus yang sama dengan halaman Laba Rugi.</small>
 
@@ -352,6 +353,19 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
               </template>
             </Column>
           </DataTable>
+        </section>
+
+        <section v-if="an.kaburDaftar?.length" class="panel box">
+          <h3>Pelanggan kabur</h3>
+          <DataTable paginator :rows="10" :always-show-paginator="false" :value="an.kaburDaftar" size="small">
+            <Column header="Dinyatakan"><template #body="{ data: k }">{{ tgl(k.kaburAt) }}</template></Column>
+            <Column header="Bill"><template #body="{ data: k }">#{{ k.pesananId }} {{ k.mejaNama || 'Bawa pulang' }} {{ k.atasNama }}</template></Column>
+            <Column header="Pesan"><template #body="{ data: k }">{{ tgl(k.dibuatAt) }}</template></Column>
+            <Column field="catatan" header="Catatan" />
+            <Column field="oleh" header="Oleh" />
+            <Column header="Nilai"><template #body="{ data: k }"><strong>{{ rp(k.nilai) }}</strong></template></Column>
+          </DataTable>
+          <small class="none">Ditanggung pemilik: tenant tetap dibayar penuh. Nilainya sudah dikurangkan dari laba bersih.</small>
         </section>
 
         <section v-if="setoran && setoran.tenant.length > 1" class="panel box">
