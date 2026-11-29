@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 type KategoriRequest struct {
 	Nama   string `json:"nama" validate:"required,max=100"`
 	Urutan int    `json:"urutan"`
@@ -108,9 +110,10 @@ type GenerateMejaResponse struct {
 }
 
 type PesananRingkas struct {
-	ID       int64  `json:"id"`
-	AtasNama string `json:"atasNama"`
-	Total    int    `json:"total"`
+	ID       int64     `json:"id"`
+	AtasNama string    `json:"atasNama"`
+	Total    int       `json:"total"`
+	DibuatAt time.Time `json:"dibuatAt"`
 }
 
 type MejaResponse struct {

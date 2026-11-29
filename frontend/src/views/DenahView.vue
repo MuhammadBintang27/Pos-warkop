@@ -46,6 +46,10 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 const snap = (v) => Math.round(v * 2) / 2
 const auto = (i) => ({ x: 1 + (i % KOLOM) * (W + 1.8), y: 1 + Math.floor(i / KOLOM) * (H + 1.5) })
 const total = (m) => m.pesanan.reduce((s, p) => s + p.total, 0)
+// lama duduk dihitung dari bill tertua di meja; diperbarui tiap 30 detik
+const kini = ref(Date.now())
+const menit = (m) => (m.pesanan.length ? Math.floor((kini.value - Math.min(...m.pesanan.map((p) => Date.parse(p.dibuatAt) || kini.value))) / 60000) : 0)
+const lama = (n) => (n < 60 ? `${Math.max(n, 0)}m` : `${Math.floor(n / 60)}j ${n % 60}m`)
 const tinggi = computed(() => Math.max(52, ...meja.value.map((m) => (posisi[m.id]?.y ?? 0) + H + 2)))
 
 function sinkron() {
@@ -118,6 +122,8 @@ watch(aktif, sinkron)
 const offs = []
 onMounted(() => {
   run(muat)
+  const t = setInterval(() => (kini.value = Date.now()), 30000)
+  offs.push(() => clearInterval(t))
   const diam = () => muat().catch(() => {})
   offs.push(onEvent('meja', diam), onEvent('pesanan', diam))
 })
@@ -167,6 +173,8 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
     <div class="legend">
       <span><i class="sw" /> Kosong</span>
       <span><i class="sw terisi" /> Terisi</span>
+      <span><i class="sw kuning" /> Duduk &gt; 1 jam</span>
+      <span><i class="sw merah" /> Duduk &gt; 2 jam</span>
     </div>
 
     <section class="panel scroll">
@@ -190,6 +198,9 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
               <small>{{ m.pesanan.length ? rp(total(m)) : 'Kosong' }}</small>
             </span>
             <span v-if="m.pesanan.length > 1" class="bill">{{ m.pesanan.length }} bill</span>
+            <span v-if="m.pesanan.length" class="lama" :class="{ kuning: menit(m) >= 60, merah: menit(m) >= 120 }">
+              <i class="pi pi-clock" /> {{ lama(menit(m)) }}
+            </span>
           </button>
         </div>
       </div>
@@ -245,6 +256,39 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
 }
 .sw.terisi {
   background: var(--p-primary-500);
+}
+.sw.kuning {
+  background: #f59e0b;
+}
+.sw.merah {
+  background: #dc2626;
+}
+.lama {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #475569;
+  color: #fff;
+}
+.lama .pi {
+  font-size: 0.6rem;
+}
+.lama.kuning {
+  background: #f59e0b;
+  color: #1f1300;
+}
+.lama.merah {
+  background: #dc2626;
+  color: #fff;
 }
 .scroll {
   padding: 12px;

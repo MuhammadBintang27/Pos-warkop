@@ -73,7 +73,7 @@ function simpanPesanan(p) {
     for (const m of d.meja) m.pesanan = m.pesanan.filter((x) => x.id !== p.id)
     d.takeaway = d.takeaway.filter((x) => x.id !== p.id)
     if (p.status === 'open' && p.items.length) {
-      const r = { id: p.id, atasNama: p.atasNama, total: p.total }
+      const r = { id: p.id, atasNama: p.atasNama, total: p.total, dibuatAt: p.dibuatAt }
       const meja = p.mejaId && d.meja.find((m) => m.id === p.mejaId)
       if (meja) meja.pesanan.push(r)
       else if (!p.mejaId) d.takeaway.push(r)
