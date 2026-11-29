@@ -39,8 +39,19 @@ type TiketPayload struct {
 	Items    []TiketItem `json:"items"`
 }
 
+type CetakRiwayatQuery struct {
+	Dari    string `query:"dari"`
+	Sampai  string `query:"sampai"`
+	Jenis   string `query:"jenis" validate:"omitempty,oneof=dapur batal struk closing tes"`
+	Printer int64  `query:"printer" validate:"gte=0"`
+	Status  string `query:"status" validate:"omitempty,oneof=antri selesai kedaluwarsa diabaikan galat"`
+	Q       string `query:"q" validate:"max=100"`
+}
+
 type CetakJob struct {
 	ID        int64      `json:"id"`
+	Bill      int64      `json:"bill,omitempty"` // nomor bill, hanya ada di struk/bill
+	AtasNama  string     `json:"atasNama"`
 	Printer   string     `json:"printer"`
 	Jenis     string     `json:"jenis"`
 	Judul     string     `json:"judul"`

@@ -82,7 +82,11 @@ func (h *CetakController) BuatToken(c *fiber.Ctx) error {
 }
 
 func (h *CetakController) Riwayat(c *fiber.Ctx) error {
-	list, err := h.svc.Riwayat(kid(c))
+	var q dto.CetakRiwayatQuery
+	if err := middleware.ParseQuery(c, &q); err != nil {
+		return err
+	}
+	list, err := h.svc.Riwayat(kid(c), q)
 	if err != nil {
 		return handleErr(c, err, "RiwayatCetak error")
 	}

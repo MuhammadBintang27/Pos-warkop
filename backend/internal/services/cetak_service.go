@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -367,15 +368,54 @@ func (s *CetakService) Gagal(kid, id int64, galat string) error {
 
 // ---- tampilan owner dan kasir ----
 
-func (s *CetakService) Riwayat(kid int64) ([]dto.CetakJob, error) {
+// maksRiwayatCetak membatasi satu tampilan; rentang yang lebih ramai perlu dipersempit dengan filter.
+const maksRiwayatCetak = 1000
+
+// Riwayat: tiket cetak dalam rentang tanggal (default hari ini), terbaru dulu, dengan filter jenis/printer/status/cari.
+func (s *CetakService) Riwayat(kid int64, q dto.CetakRiwayatQuery) ([]dto.CetakJob, error) {
+	from, to, err := parseRange(q.Dari, q.Sampai, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	batas := batasAktif()
+	where := "WHERE j.klien_id=? AND j.dibuat_at>=? AND j.dibuat_at<?"
+	args := []any{kid, from, to}
+	if q.Jenis != "" {
+		where += " AND j.jenis=?"
+		args = append(args, q.Jenis)
+	}
+	if q.Printer > 0 {
+		where += " AND j.printer_id=?"
+		args = append(args, q.Printer)
+	}
+	// status turunan, sama dengan yang ditampilkan di bawah
+	switch q.Status {
+	case "selesai":
+		where += " AND j.status='selesai' AND j.diabaikan_oleh IS NULL"
+	case "diabaikan":
+		where += " AND j.diabaikan_oleh IS NOT NULL"
+	case "antri":
+		where += " AND j.status='antri' AND j.dibuat_at>=?"
+		args = append(args, batas)
+	case "kedaluwarsa":
+		where += " AND j.status='antri' AND j.dibuat_at<?"
+		args = append(args, batas)
+	case "galat": // pernah gagal dicoba, apa pun hasil akhirnya
+		where += " AND j.galat<>''"
+	}
+	if term := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(q.Q), "#")); term != "" {
+		like := "%" + term + "%"
+		where += ` AND (JSON_UNQUOTE(JSON_EXTRACT(j.payload,'$.mejaNama')) LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(j.payload,'$.atasNama')) LIKE ?
+			OR JSON_UNQUOTE(JSON_EXTRACT(j.payload,'$.tenant')) LIKE ? OR CAST(JSON_EXTRACT(j.payload,'$.id') AS CHAR)=?)`
+		args = append(args, like, like, like, term)
+	}
 	rows, err := s.db.Query(`SELECT j.id,p.nama,j.jenis,j.payload,j.status,j.percobaan,j.galat,j.dibuat_at,j.selesai_at,j.diabaikan_oleh
-		FROM cetak_job j JOIN printer p ON p.id=j.printer_id WHERE j.klien_id=? ORDER BY j.id DESC LIMIT 50`, kid)
+		FROM cetak_job j JOIN printer p ON p.id=j.printer_id `+where+` ORDER BY j.id DESC LIMIT `+strconv.Itoa(maksRiwayatCetak), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []dto.CetakJob{}
-	batas := batasAktif()
 	for rows.Next() {
 		var j dto.CetakJob
 		var payload string
@@ -386,9 +426,12 @@ func (s *CetakService) Riwayat(kid int64) ([]dto.CetakJob, error) {
 		if diabaikan.Valid {
 			j.Status, j.Galat = "diabaikan", "Diabaikan oleh "+diabaikan.String
 		}
-		var p dto.TiketPayload
+		var p struct {
+			dto.TiketPayload
+			ID int64 `json:"id"` // hanya di payload struk/bill
+		}
 		if json.Unmarshal([]byte(payload), &p) == nil {
-			j.Judul, j.Tenant, j.MejaNama = p.Judul, p.Tenant, p.MejaNama
+			j.Judul, j.Tenant, j.MejaNama, j.AtasNama, j.Bill = p.Judul, p.Tenant, p.MejaNama, p.AtasNama, p.ID
 		}
 		if j.Status == "antri" && j.DibuatAt.Before(batas) {
 			j.Status = "kedaluwarsa"

@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCari } from '@/composables/useCari'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -8,7 +8,7 @@ import { onEvent } from '@/composables/useEvents'
 import { useRun } from '@/composables/useRun'
 import { useAuthStore } from '@/stores/auth'
 import { konfirmasi } from '@/utils/confirm'
-import { tgl } from '@/utils/format'
+import { hari, tgl, ymd } from '@/utils/format'
 import { bisaCetakLangsung, cetakLangsung, escposTiket } from '@/utils/escpos'
 
 const LEBAR = [
@@ -21,6 +21,24 @@ const STATUS = {
   kedaluwarsa: { label: 'Kedaluwarsa', severity: 'secondary' },
   diabaikan: { label: 'Diabaikan', severity: 'secondary' },
 }
+
+const JENIS = [
+  { label: 'Semua jenis', value: '' },
+  { label: 'Dapur / tenant', value: 'dapur' },
+  { label: 'Struk & bill', value: 'struk' },
+  { label: 'Batal', value: 'batal' },
+  { label: 'Closing / rekap', value: 'closing' },
+  { label: 'Tes', value: 'tes' },
+]
+const STATUS_FILTER = [
+  { label: 'Semua status', value: '' },
+  { label: 'Tercetak', value: 'selesai' },
+  { label: 'Menunggu', value: 'antri' },
+  { label: 'Kedaluwarsa', value: 'kedaluwarsa' },
+  { label: 'Diabaikan', value: 'diabaikan' },
+  { label: 'Pernah error', value: 'galat' },
+]
+const MAKS_RIWAYAT = 1000 // sama dengan batas server (maksRiwayatCetak)
 
 const confirm = useConfirm()
 const toast = useToast()
@@ -38,9 +56,27 @@ const hp = window.StasiunAndroid
 const hpStatus = ref(null)
 const muatHp = () => hp && (hpStatus.value = JSON.parse(hp.status()))
 
+const filter = ref({ rentang: [hari(), hari()], jenis: '', printer: null, status: '', q: '' })
+function urlRiwayat() {
+  const { rentang, jenis, printer: pid, status: st, q } = filter.value
+  const p = new URLSearchParams({ dari: ymd(rentang[0]), sampai: ymd(rentang[1] ?? rentang[0]), jenis, printer: pid ?? 0, status: st, q: q.trim() })
+  return `/cetak/riwayat?${p}`
+}
+const muatRiwayat = async () => (riwayat.value = await get(urlRiwayat()))
+let jeda
+watch(
+  filter,
+  (f) => {
+    if (!f.rentang?.[0] || f.rentang[1] === null) return // rentang baru dipilih separuh
+    clearTimeout(jeda)
+    jeda = setTimeout(() => run(muatRiwayat), 300) // ketikan pencarian tidak memicu banyak permintaan
+  },
+  { deep: true },
+)
+
 async function muat() {
   muatHp()
-  ;[printer.value, riwayat.value, status.value] = await Promise.all([get('/printer'), get('/cetak/riwayat'), get('/cetak/status')])
+  ;[printer.value, riwayat.value, status.value] = await Promise.all([get('/printer'), get(urlRiwayat()), get('/cetak/status')])
 }
 
 function jadikanStasiun() {
@@ -176,17 +212,33 @@ const { cari: cariPrinter, hasil: printerTampil } = useCari(printer, 'nama', 'ip
 
     <section class="panel box">
       <h3>Riwayat cetak</h3>
-      <DataTable :value="riwayat" size="small" paginator :rows="10" empty-message="Belum ada tiket">
+      <div class="filter">
+        <button class="pill" @click="filter.rentang = [hari(), hari()]">Hari ini</button>
+        <button class="pill" @click="filter.rentang = [hari(-1), hari(-1)]">Kemarin</button>
+        <DatePicker v-model="filter.rentang" selection-mode="range" date-format="dd/mm/yy" :manual-input="false" show-icon />
+        <Select v-model="filter.jenis" :options="JENIS" option-label="label" option-value="value" />
+        <Select v-model="filter.printer" :options="[{ id: null, nama: 'Semua printer' }, ...printer]" option-label="nama" option-value="id" />
+        <Select v-model="filter.status" :options="STATUS_FILTER" option-label="label" option-value="value" />
+        <InputText v-model="filter.q" placeholder="Cari meja / atas nama / no. bill…" maxlength="100" />
+      </div>
+      <small class="redup">
+        {{ riwayat.length }} tiket{{ riwayat.length >= MAKS_RIWAYAT ? ` (dibatasi ${MAKS_RIWAYAT} terbaru, persempit filternya)` : '' }}
+      </small>
+      <DataTable :value="riwayat" size="small" paginator :rows="20" :rows-per-page-options="[20, 50, 100]" empty-message="Tidak ada tiket yang cocok">
         <Column header="Waktu"><template #body="{ data }">{{ tgl(data.dibuatAt) }}</template></Column>
-        <Column field="judul" header="Tiket" />
+        <Column header="Tiket">
+          <template #body="{ data }">{{ data.judul }}<small v-if="data.bill" class="redup"> #{{ data.bill }}</small></template>
+        </Column>
         <Column field="tenant" header="Tenant" />
-        <Column field="mejaNama" header="Meja" />
+        <Column header="Meja">
+          <template #body="{ data }">{{ data.mejaNama }}<small v-if="data.atasNama" class="redup"><br />{{ data.atasNama }}</small></template>
+        </Column>
         <Column field="printer" header="Printer" />
         <Column header="Status">
           <template #body="{ data }">
             <Tag :value="STATUS[data.status].label" :severity="STATUS[data.status].severity" />
             <small v-if="data.status === 'antri' && data.percobaan" class="redup"><br />coba {{ data.percobaan }}× · {{ data.galat }}</small>
-            <small v-else-if="data.status === 'diabaikan'" class="redup"><br />{{ data.galat }}</small>
+            <small v-else-if="data.galat" class="redup"><br />{{ data.galat }}</small>
           </template>
         </Column>
         <Column>
@@ -216,6 +268,12 @@ const { cari: cariPrinter, hasil: printerTampil } = useCari(printer, 'nama', 'ip
 </template>
 
 <style scoped>
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
 .gap {
   gap: 14px;
 }
