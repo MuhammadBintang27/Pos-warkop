@@ -216,9 +216,9 @@ const { cari: cariPrinter, hasil: printerTampil } = useCari(printer, 'nama', 'ip
         <button class="pill" @click="filter.rentang = [hari(), hari()]">Hari ini</button>
         <button class="pill" @click="filter.rentang = [hari(-1), hari(-1)]">Kemarin</button>
         <DatePicker v-model="filter.rentang" selection-mode="range" date-format="dd/mm/yy" :manual-input="false" show-icon />
-        <Select v-model="filter.jenis" :options="JENIS" option-label="label" option-value="value" />
-        <Select v-model="filter.printer" :options="[{ id: null, nama: 'Semua printer' }, ...printer]" option-label="nama" option-value="id" />
-        <Select v-model="filter.status" :options="STATUS_FILTER" option-label="label" option-value="value" />
+        <Select v-model="filter.jenis" :options="JENIS" option-label="label" option-value="value" placeholder="Semua jenis" />
+        <Select v-model="filter.printer" :options="[{ id: null, nama: 'Semua printer' }, ...printer]" option-label="nama" option-value="id" placeholder="Semua printer" />
+        <Select v-model="filter.status" :options="STATUS_FILTER" option-label="label" option-value="value" placeholder="Semua status" />
         <InputText v-model="filter.q" placeholder="Cari meja / atas nama / no. bill…" maxlength="100" />
       </div>
       <small class="redup">
