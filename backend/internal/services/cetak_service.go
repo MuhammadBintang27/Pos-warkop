@@ -441,14 +441,45 @@ func (s *CetakService) Riwayat(kid int64, q dto.CetakRiwayatQuery) ([]dto.CetakJ
 	return out, rows.Err()
 }
 
-// Ulang membuat salinan tugas cetak sebagai tugas baru (yang lama tetap tercatat).
+// Ulang membuat salinan tugas cetak sebagai tugas baru (yang lama tetap tercatat), dikirim ke printer yang
+// berlaku sekarang: printer tenant/kasir bisa sudah diganti sejak tiket dibuat.
 func (s *CetakService) Ulang(kid, id int64) error {
-	res, err := s.db.Exec(`INSERT INTO cetak_job (klien_id,printer_id,jenis,payload,data,dibuat_at) SELECT klien_id,printer_id,jenis,payload,data,? FROM cetak_job WHERE id=? AND klien_id=?`, time.Now(), id, kid)
+	var printerID int64
+	var jenis, payload string
+	var data []byte
+	err := s.db.QueryRow("SELECT printer_id,jenis,payload,data FROM cetak_job WHERE id=? AND klien_id=?", id, kid).Scan(&printerID, &jenis, &payload, &data)
+	if err == sql.ErrNoRows {
+		return types.NotFound("Tugas cetak")
+	}
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return types.NotFound("Tugas cetak")
+	var lebarMM int
+	switch jenis {
+	case jenisDapur, jenisBatal:
+		var p dto.TiketPayload
+		// shortcut: tenant dicari dari nama di payload karena cetak_job tidak menyimpan tenant_id; tidak ketemu → tetap printer lama
+		if json.Unmarshal([]byte(payload), &p) == nil &&
+			s.db.QueryRow("SELECT p.id,p.lebar_mm FROM tenant t JOIN printer p ON p.id=t.printer_id AND p.aktif=1 WHERE t.nama=? AND t.klien_id=? AND t.aktif=1 LIMIT 1", p.Tenant, kid).Scan(&printerID, &lebarMM) == nil {
+			data = escposTiket(p, lebarMM)
+		}
+	case jenisStruk, jenisClosing:
+		usaha, pid, lebar, ok, err := s.printerKasir(kid)
+		if err != nil {
+			return err
+		}
+		if ok {
+			printerID = pid
+			var p dto.StrukPayload
+			// closing punya beberapa format dengan jenis yang sama, jadi bytenya dipakai apa adanya
+			if jenis == jenisStruk && json.Unmarshal([]byte(payload), &p) == nil {
+				data = escposStruk(p, lebar, logoRaster(s.peng.BacaLogo(kid, usaha.Logo), lebar))
+			}
+		}
+	}
+	if _, err := s.db.Exec("INSERT INTO cetak_job (klien_id,printer_id,jenis,payload,data,dibuat_at) VALUES (?,?,?,?,?,?)",
+		kid, printerID, jenis, payload, data, time.Now()); err != nil {
+		return err
 	}
 	s.hub.Publish(kid, "cetak")
 	return nil
