@@ -1,0 +1,11 @@
+{
+    "platforms":  {
+                      "windows-x86_64":  {
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTRsdWk3cTZBemNuclB0QjFUdnAwMXRYTStkRys2RHg4dFRnWGxUbVlEQm5HK2hVdjRaQlY4QVBrbEZLUnBmN3RGb1NKcVZLeFMrTVg2OVRnRmpnSU4rZElUaGhNTEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTUxNDc0CWZpbGU6UFNEIFBPU18xLjMuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4zLjAKamJaY0RTSnJjbTE5cTdzK1h5TW4wdlZ0cWR4T0RVc281aTNXbWxTeHNnUGp2WDdINEZVWUc5QjlIS2JUN0FtZ1VzWVQwVjBSekxFQi9EOWVndGU5QWc9PQo=",
+                                             "url":  "https://psdpos.paripurnasentosadigital.id/dl/pos-warkop-setup.exe"
+                                         }
+                  },
+    "pub_date":  "2026-12-01T18:57:55Z",
+    "version":  "1.3.0",
+    "notes":  "Pembaruan otomatis aplikasi PC kasir"
+}

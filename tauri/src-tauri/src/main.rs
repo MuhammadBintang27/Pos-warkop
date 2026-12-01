@@ -6,7 +6,10 @@ use std::{
     io::{Read, Write},
     net::{TcpStream, ToSocketAddrs},
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -19,6 +22,8 @@ use tauri::{
     AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_updater::UpdaterExt;
 
 mod server;
 use server::{Rahasia, Server, StatusServer};
@@ -304,6 +309,65 @@ async fn status_stasiun(sh: State<'_, Bagi>) -> Result<Status, String> {
     Ok(sh.status.lock().unwrap().clone())
 }
 
+// ---- pembaruan otomatis ----
+
+const JEDA_CEK_ULANG: Duration = Duration::from_secs(15 * 60);
+static MEMPERBARUI: AtomicBool = AtomicBool::new(false); // satu pemeriksaan saja pada satu waktu
+
+fn pesan(app: &AppHandle, isi: String) {
+    app.dialog().message(isi).title("PSD POS").show(|_| {});
+}
+
+// Bertanya dulu: pemasangan mematikan server kasir, jadi kasir yang memilih waktunya.
+async fn perbarui(app: &AppHandle, diminta: bool) -> Result<(), String> {
+    let sh = app.state::<Bagi>().inner().clone();
+    let s = sh.clone();
+    let updater = app
+        .updater_builder()
+        // server dan database dimatikan dengan rapi sebelum installer menimpa berkasnya
+        .on_before_exit(move || s.server.hentikan(&s.data, &s.res))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let Some(baru) = updater.check().await.map_err(|e| e.to_string())? else {
+        if diminta {
+            pesan(app, "Aplikasi sudah versi terbaru.".into());
+        }
+        return Ok(());
+    };
+    let setuju = app
+        .dialog()
+        .message(format!(
+            "Versi baru {} tersedia.\n\nSelama dipasang, kasir dan tablet berhenti beberapa menit. Pasang saat sedang sepi.",
+            baru.version
+        ))
+        .title("PSD POS")
+        .buttons(MessageDialogButtons::OkCancelCustom("Pasang sekarang".into(), "Nanti".into()))
+        .blocking_show();
+    if !setuju {
+        return Ok(());
+    }
+    // diunduh dan diperiksa tanda tangannya selagi server masih jalan; internet putus tidak mengganggu kasir
+    let berkas = baru.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    baru.install(berkas).map_err(|e| {
+        sh.server.lanjutkan();
+        e.to_string()
+    })
+}
+
+fn cek_pembaruan(app: AppHandle, diminta: bool) -> bool {
+    if MEMPERBARUI.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    let hasil = tauri::async_runtime::block_on(perbarui(&app, diminta));
+    MEMPERBARUI.store(false, Ordering::SeqCst);
+    if let Err(e) = &hasil {
+        if diminta {
+            pesan(&app, format!("Pembaruan gagal: {e}"));
+        }
+    }
+    hasil.is_ok()
+}
+
 // ---- jendela dan tray ----
 
 fn tampilkan_utama(app: &AppHandle) {
@@ -330,9 +394,10 @@ fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
     let buka = MenuItem::with_id(app, "buka", "Buka PSD POS", true, None::<&str>)?;
     // "&" di menu Windows menjadi penanda tombol pintas dan tidak tampil, jadi ditulis "dan"
     let stasiun = MenuItem::with_id(app, "stasiun", "Server dan stasiun cetak…", true, None::<&str>)?;
+    let baru = MenuItem::with_id(app, "baru", "Cek pembaruan", true, None::<&str>)?;
     // tablet ikut berhenti bertransaksi, jadi tulisannya dibuat jelas
     let keluar = MenuItem::with_id(app, "keluar", "Matikan server kasir dan keluar", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&buka, &stasiun, &keluar])?;
+    let menu = Menu::with_items(app, &[&buka, &stasiun, &baru, &keluar])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
         .tooltip("PSD POS")
@@ -340,6 +405,10 @@ fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "buka" => tampilkan_utama(app),
             "stasiun" => buka_stasiun(app),
+            "baru" => {
+                let app = app.clone();
+                thread::spawn(move || cek_pembaruan(app, true));
+            }
             "keluar" => {
                 let sh = app.state::<Bagi>().inner().clone();
                 sh.server.matikan(&sh.data, &sh.res);
@@ -376,6 +445,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| tampilkan_utama(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--sembunyi"])))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![ambil_config, status_server, status_stasiun, daftar_ulang])
         .on_window_event(|window, event| {
             // menutup jendela utama hanya menyembunyikannya, supaya stasiun cetak tetap hidup di tray
@@ -431,6 +502,13 @@ fn main() {
                 .build()?;
 
             pasang_tray(app.handle())?;
+            let h = app.handle().clone();
+            // saat PC baru menyala internet sering belum siap: diulang sampai satu pemeriksaan berhasil
+            thread::spawn(move || {
+                while !cek_pembaruan(h.clone(), false) {
+                    thread::sleep(JEDA_CEK_ULANG);
+                }
+            });
             thread::spawn(move || jalankan_stasiun(sh));
             Ok(())
         })

@@ -183,6 +183,17 @@ impl Server {
         hasil
     }
 
+    // Sebelum pembaruan: penjaga dijeda dulu supaya server tidak dinyalakan lagi saat berkasnya ditimpa.
+    pub fn hentikan(&self, data: &Path, res: &Path) {
+        self.jeda.store(true, Ordering::SeqCst);
+        self.matikan(data, res);
+    }
+
+    // Pemasangan batal: penjaga menyalakan server lagi.
+    pub fn lanjutkan(&self) {
+        self.jeda.store(false, Ordering::SeqCst);
+    }
+
     // Saat keluar: server dulu supaya tidak ada transaksi setengah jalan, lalu database dimatikan dengan rapi.
     pub fn matikan(&self, data: &Path, res: &Path) {
         if let Some(mut go) = self.go.lock().unwrap().take() {

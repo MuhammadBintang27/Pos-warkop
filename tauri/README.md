@@ -30,6 +30,14 @@ Percobaan tanpa installer: jalankan `npm run siapkan` sekali, lalu `npx tauri de
 
 Installer meminta izin admin sekali, karena memasang aturan firewall supaya tablet di WiFi yang sama bisa membuka `warkop.exe` (`src-tauri/installer.nsh`).
 
+## Rilis (pembaruan otomatis)
+
+1. Naikkan versi di `package.json`, `src-tauri/Cargo.toml`, dan `src-tauri/tauri.conf.json`.
+2. `npm run rilis` (PowerShell). Menghasilkan installer bertanda tangan dan `frontend/public/dl/update.json`.
+3. Commit dan push. PC kasir menawarkan versi baru saat aplikasi dibuka atau lewat menu tray **Cek pembaruan**.
+
+Kunci tanda tangan ada di `D:\Dev\kunci\psdpos.key`, tanpa password, **jangan pernah di-commit**. Cadangkan: bila hilang, PC yang sudah terpasang tidak bisa menerima pembaruan dan harus dipasang manual; bila bocor, orang lain bisa menandatangani pembaruan palsu.
+
 ## Pemakaian
 
 1. Pasang installer lalu buka **PSD POS**. Pertama kali, masuk dengan akun **owner** (butuh internet): seluruh data usaha disalin ke PC ini. Sejak itu transaksi usaha ini hanya diterima lewat PC kasir; di server online, owner tetap mengubah menu, harga, tenant, meja, printer, pengguna, dan pengaturan.
