@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -214,6 +215,11 @@ func (s *SinkronLokal) sekali() {
 		}
 		return
 	}
+	if k.token == "" { // sudah dilepas sebelumnya (token dikosongkan lepas): cloud tidak perlu dipanggil lagi
+		s.tandaiLepas()
+		s.catatHasil(0, false, errors.New(pesanDilepas))
+		return
+	}
 	kirim, err := s.dorong(k) // transaksi dulu: itu yang ditunggu laporan owner
 	tarik := false
 	if err == nil {
@@ -221,19 +227,36 @@ func (s *SinkronLokal) sekali() {
 	}
 	if he, ok := utils.AsHTTPError(err); ok && he.Status == http.StatusUnauthorized {
 		s.lepas()
+		err = errors.New(pesanDilepas)
 	}
 	s.catatHasil(kirim, tarik, err)
 }
 
+// pesanDilepas: tampil saat login di PC kasir lama dan di halaman pemantauannya.
+const pesanDilepas = "PC kasir ini sudah tidak dipakai: usaha dipindah ke PC kasir lain atau kembali ke mode online. " +
+	"Pakai PC kasir yang baru atau aplikasi online"
+
 // lepas mengunci PC ini setelah cloud mencabut tokennya (usaha dikembalikan ke mode online, atau PC lain didaftarkan).
 // Transaksi di sini tidak akan pernah sampai ke cloud lagi, jadi lebih baik ditolak daripada diam-diam tertinggal.
+// Token dikosongkan sebagai tanda, supaya alasannya tetap tampil setelah PC dinyalakan ulang.
 func (s *SinkronLokal) lepas() {
 	if _, err := s.db.Exec("UPDATE klien SET aktif=0"); err != nil {
 		log.Error().Err(err).Msg("PC kasir gagal dikunci")
 		return
 	}
+	if _, err := s.db.Exec("UPDATE sinkron SET token='' WHERE id=1"); err != nil {
+		log.Error().Err(err).Msg("tanda PC dilepas gagal disimpan")
+	}
 	if err := s.klien.MuatAkses(); err != nil {
 		log.Error().Err(err).Msg("muat akses gagal")
+	}
+	s.tandaiLepas()
+}
+
+func (s *SinkronLokal) tandaiLepas() {
+	var kid int64
+	if s.db.QueryRow("SELECT id FROM klien LIMIT 1").Scan(&kid) == nil {
+		utils.SetPesanNonaktif(kid, pesanDilepas)
 	}
 }
 

@@ -22,6 +22,18 @@ func KlienAktif(id int64) bool {
 	return !mati
 }
 
+// pesanNonaktif: alasan khusus klien nonaktif, mis. PC kasir yang sudah digantikan PC lain; tanpa itu pesan bawaan.
+var pesanNonaktif sync.Map
+
+func SetPesanNonaktif(id int64, pesan string) { pesanNonaktif.Store(id, pesan) }
+
+func PesanNonaktif(id int64) string {
+	if v, ok := pesanNonaktif.Load(id); ok {
+		return v.(string)
+	}
+	return "Akses usaha ini dinonaktifkan. Hubungi penyedia layanan"
+}
+
 // modeLokal: klien yang transaksinya dicatat server lokal di PC kasir; cloud menolak transaksi langsung dari mereka.
 var modeLokal sync.Map
 

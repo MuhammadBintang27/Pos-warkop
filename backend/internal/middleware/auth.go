@@ -30,7 +30,7 @@ func Authenticate(c *fiber.Ctx) error {
 		return utils.SendError(c, fiber.StatusUnauthorized, "Token tidak valid")
 	}
 	if payload.KlienID != 0 && !utils.KlienAktif(payload.KlienID) {
-		return utils.SendError(c, fiber.StatusUnauthorized, "Akses usaha ini dinonaktifkan. Hubungi penyedia layanan")
+		return utils.SendError(c, fiber.StatusUnauthorized, utils.PesanNonaktif(payload.KlienID))
 	}
 	if payload.KlienID != 0 && payload.IssuedAt != nil && !utils.TokenBerlaku(payload.UserID, payload.IssuedAt.Time) {
 		return utils.SendError(c, fiber.StatusUnauthorized, "Sesi berakhir karena akun diubah, silakan login lagi")

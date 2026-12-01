@@ -36,7 +36,7 @@ func (s *AuthService) Login(req dto.LoginRequest) (*dto.LoginResponse, error) {
 		return nil, types.NewHTTPError(http.StatusUnauthorized, "Username atau password salah")
 	}
 	if !utils.KlienAktif(u.KlienID) {
-		return nil, types.NewHTTPError(http.StatusForbidden, "Akses usaha ini dinonaktifkan. Hubungi penyedia layanan")
+		return nil, types.NewHTTPError(http.StatusForbidden, utils.PesanNonaktif(u.KlienID))
 	}
 	token, err := utils.GenerateToken(u.ID, u.KlienID, u.Nama, u.Role, u.TenantID)
 	if err != nil {
