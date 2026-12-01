@@ -177,12 +177,13 @@ const versiApk = hp?.versiNama ? hp.versiNama() : hp?.versi ? `build ${hp.versi(
 const lokal = ref(null)
 const alamatLokal = ref('')
 let timerLokal
-const muatLokal = () => get('/lokal/status').then((s) => (lokal.value = s))
+// batas waktu: PC yang hilang dari WiFi tidak menolak koneksi, tanpa batas tablet menunggu lebih dari semenit
+const muatLokal = () => get('/lokal/status', { timeout: 8000 }).then((s) => (lokal.value = s))
 function cekLokal() {
   muatLokal()
     .then(() => {
       // gagal sesudah pernah berhasil: halaman ini dari PC kasir, jadi PC kasirnya yang tidak terjangkau
-      timerLokal = setInterval(() => muatLokal().catch(() => (lokal.value = { ...lokal.value, putus: true })), 30000)
+      timerLokal = setInterval(() => muatLokal().catch(() => (lokal.value = { ...lokal.value, putus: true })), 15000)
     })
     .catch(() => {
       if (auth.role !== 'superadmin') get('/lokal/alamat').then((r) => (alamatLokal.value = r.alamat)).catch(() => {})
@@ -348,7 +349,13 @@ onBeforeUnmount(() => {
           <Button :label="lokalGagal ? 'Coba lagi' : 'Pindah ke PC kasir'" size="small" @click="pindahLokal" />
         </div>
       </div>
-      <div v-if="lokal?.terdaftar && lokal.galat && lokal.antrean" class="offline-bar" role="status">
+      <div v-if="lokal?.putus" class="offline-bar" role="alert">
+        <div class="baris galat">
+          <i class="pi pi-desktop" />
+          <span>PC kasir tidak terjangkau. Pastikan PC kasir menyala dan tersambung ke WiFi warkop. Transaksi belum bisa dicatat sampai tersambung lagi.</span>
+        </div>
+      </div>
+      <div v-else-if="lokal?.terdaftar && lokal.galat && lokal.antrean" class="offline-bar" role="status">
         <div class="baris">
           <i class="pi pi-cloud-upload" />
           <span>{{ lokal.antrean }} perubahan belum terkirim ke server online. Data aman di PC kasir dan dikirim otomatis saat internet kembali.</span>
