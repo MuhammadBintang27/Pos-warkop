@@ -15,7 +15,7 @@ const APP = [
     icon: 'pi pi-microsoft',
     judul: 'Windows',
     file: '/dl/pos-warkop-setup.exe',
-    ukuran: '2 MB',
+    ukuran: '22 MB',
     langkah: [
       'Unduh installer di komputer kasir.',
       'Jalankan, bila muncul SmartScreen pilih "More info" lalu "Run anyway".',
