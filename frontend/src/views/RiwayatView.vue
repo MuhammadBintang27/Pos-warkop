@@ -91,7 +91,7 @@ function ganti(e) {
 async function lihat(row) {
   detail.value = null
   detailBuka.value = true
-  await run(async () => (detail.value = await get(`/pesanan/${row.id}`)))
+  await run(async () => (detail.value = { ...(await get(`/pesanan/${row.id}`)), nomor: row.nomor ?? row.id }))
 }
 
 function lanjutkan() {
@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
         @page="ganti"
       >
         <Column header="Waktu"><template #body="{ data: r }">{{ tgl(r.lunasAt || r.dibuatAt) }}</template></Column>
-        <Column header="No."><template #body="{ data: r }">#{{ r.id }}</template></Column>
+        <Column header="No."><template #body="{ data: r }">#{{ r.nomor ?? r.id }}</template></Column>
         <Column header="Meja">
           <template #body="{ data: r }">
             {{ r.mejaNama || 'Bawa pulang' }}<small v-if="r.atasNama" class="sub"> · {{ r.atasNama }}</small>
@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
     <Dialog v-model:visible="detailBuka" modal header="Detail transaksi" :style="{ width: '30rem' }" :breakpoints="{ '600px': '96vw' }">
       <div v-if="detail" class="stack">
         <div class="head">
-          <strong>{{ detail.mejaNama || 'Bawa pulang' }} · #{{ detail.id }}</strong>
+          <strong>{{ detail.mejaNama || 'Bawa pulang' }} · #{{ detail.nomor }}</strong>
           <Tag :value="STATUS_TAG[detail.status]?.label ?? detail.status" :severity="STATUS_TAG[detail.status]?.severity" />
         </div>
         <small class="sub">{{ tgl(detail.lunasAt || detail.dibuatAt) }}<template v-if="detail.atasNama"> · {{ detail.atasNama }}</template></small>

@@ -21,7 +21,10 @@ pub const PORT: u16 = 8080; // sama dengan aturan firewall di installer.nsh
 pub struct StatusServer {
     pub tahap: String, // "db", "server", "siap", "galat"
     pub galat: String,
+    pub backup: String, // cadangan terakhir hari ini, atau "Gagal: ..."
 }
+
+const SIMPAN_BACKUP: usize = 7;
 
 pub struct Rahasia {
     pub db_password: String,
@@ -57,7 +60,12 @@ impl Server {
             self.tahap("galat", e);
             return;
         }
+        let mut backup: Option<Instant> = None; // dicoba paling sering sejam sekali, termasuk bila gagal
         loop {
+            if backup.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
+                self.cadangkan(&j);
+                backup = Some(Instant::now());
+            }
             thread::sleep(Duration::from_secs(5));
             let db_mati = self.db.lock().unwrap().as_mut().map_or(true, |c| !matches!(c.try_wait(), Ok(None)));
             let go_mati = self.go.lock().unwrap().as_mut().map_or(true, |c| !matches!(c.try_wait(), Ok(None)));
@@ -140,6 +148,22 @@ impl Server {
         Ok(())
     }
 
+    // Cadangan harian database di <data>\backup, 7 hari terakhir disimpan. Melindungi transaksi yang belum terkirim ke
+    // cloud bila database rusak; memulihkannya (mariadb < berkas.sql) dikerjakan teknisi.
+    fn cadangkan(&self, j: &Jalur) {
+        let dir = j.data.join("backup");
+        let nama = format!("warkop-{}.sql", chrono::Local::now().format("%Y-%m-%d"));
+        let hasil = if dir.join(&nama).exists() {
+            Ok(())
+        } else {
+            buat_cadangan(j, &dir, &nama)
+        };
+        self.status.lock().unwrap().backup = match hasil {
+            Ok(()) => nama,
+            Err(e) => format!("Gagal: {e}"),
+        };
+    }
+
     // Saat keluar: server dulu supaya tidak ada transaksi setengah jalan, lalu database dimatikan dengan rapi.
     pub fn matikan(&self, data: &Path, res: &Path) {
         if let Some(mut go) = self.go.lock().unwrap().take() {
@@ -155,6 +179,33 @@ impl Server {
             let _ = db.kill(); // InnoDB memulihkan diri saat menyala berikutnya
         }
     }
+}
+
+// Ditulis ke berkas sementara lalu diganti nama, supaya cadangan yang terputus di tengah tidak dianggap jadi.
+fn buat_cadangan(j: &Jalur, dir: &Path, nama: &str) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let sementara = dir.join("sedang-dibuat.sql");
+    let keluar = perintah(&j.mariadb.join("bin").join("mariadb-dump.exe"))
+        .arg(format!("--defaults-file={}", j.data.join("my.ini").display()))
+        .args(["--single-transaction", "--databases", "warkop"])
+        .arg(format!("--result-file={}", sementara.display()))
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !keluar.success() {
+        return Err(format!("mariadb-dump berhenti dengan kode {:?}", keluar.code()));
+    }
+    fs::rename(&sementara, dir.join(nama)).map_err(|e| e.to_string())?;
+    let mut semua: Vec<String> = fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("warkop-") && n.ends_with(".sql"))
+        .collect();
+    semua.sort(); // nama bertanggal YYYY-MM-DD: urut nama = urut tanggal
+    for lama in semua.iter().rev().skip(SIMPAN_BACKUP) {
+        let _ = fs::remove_file(dir.join(lama));
+    }
+    Ok(())
 }
 
 fn isi_ini(j: &Jalur, datadir: &Path, log: &Path, r: &Rahasia) -> String {

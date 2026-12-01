@@ -26,7 +26,8 @@ func TestRiwayatFilterMenurutPeran(t *testing.T) {
 		{"kasir: dibuat atau dibayar dirinya", aktor(types.RoleKasir), dto.RiwayatQuery{}, 5, "b.diterima_oleh=?"},
 		{"pelayan: hanya yang dibuatnya", aktor(types.RolePelayan), dto.RiwayatQuery{}, 4, "p.dibuat_oleh=?"},
 		{"pelayan tidak bisa memilih pembuat lain", aktor(types.RolePelayan), dto.RiwayatQuery{Oleh: 3}, 4, "p.dibuat_oleh=?"},
-		{"pencarian menambah 3 argumen", aktor(types.RoleOwner), dto.RiwayatQuery{Q: "budi"}, 6, "m.nama LIKE ?"},
+		{"pencarian menambah 4 argumen", aktor(types.RoleOwner), dto.RiwayatQuery{Q: "budi"}, 7, "m.nama LIKE ?"},
+		{"pencarian nomor juga mencocokkan nomor PC kasir", aktor(types.RoleOwner), dto.RiwayatQuery{Q: "125"}, 7, "p.lokal_id"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

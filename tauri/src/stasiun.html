@@ -2,7 +2,7 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <title>Server & stasiun cetak</title>
+    <title>Server dan stasiun cetak</title>
     <style>
       body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f1f5f9; color: #0f172a; }
       main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -33,6 +33,7 @@
         <small>Alamat untuk tablet</small>
         <span id="alamat" class="alamat">…</span>
         <small id="sinkron"></small>
+        <small id="backup"></small>
       </div>
 
       <h2>Perangkat tersambung</h2>
@@ -124,6 +125,8 @@
       }
 
       async function perbaruiStasiun() {
+        const srv = await invoke('status_server')
+        $('backup').textContent = srv.backup ? `Cadangan harian: ${srv.backup}` : ''
         const s = await invoke('status_stasiun')
         $('kondisi').textContent = s.terhubung ? 'Terhubung' : 'Tidak terhubung'
         $('kondisi').className = s.terhubung ? 'ok' : 'mati'

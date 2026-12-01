@@ -26,8 +26,8 @@ if ($LASTEXITCODE) { Pop-Location; throw 'Build server Go gagal' }
 Pop-Location
 
 # hanya yang dipakai: server, pembuat database pertama, alat shutdown, DLL-nya, dan share (pesan galat, charset).
-# mysqld.exe: nama lama server yang dipanggil mariadb-install-db saat membuat database pertama
-foreach ($f in 'mariadbd.exe', 'mysqld.exe', 'mariadb-install-db.exe', 'mariadb-admin.exe') { Copy-Item "$MariaDB\bin\$f" "$sumber\mariadb\bin\" }
+# mysqld.exe: nama lama server yang dipanggil mariadb-install-db saat membuat database pertama; mariadb-dump: cadangan harian
+foreach ($f in 'mariadbd.exe', 'mysqld.exe', 'mariadb-install-db.exe', 'mariadb-admin.exe', 'mariadb-dump.exe') { Copy-Item "$MariaDB\bin\$f" "$sumber\mariadb\bin\" }
 Copy-Item "$MariaDB\bin\*.dll" "$sumber\mariadb\bin\"
 Copy-Item -Recurse "$MariaDB\share" "$sumber\mariadb\share"
 

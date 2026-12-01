@@ -19,6 +19,7 @@ type RiwayatQuery struct {
 
 type RiwayatItem struct {
 	ID          int64               `json:"id"`
+	Nomor       int64               `json:"nomor"` // nomor di struk: id di PC kasir untuk bill kiriman server lokal, selain itu sama dengan id
 	MejaNama    string              `json:"mejaNama"`
 	AtasNama    string              `json:"atasNama"`
 	Status      types.PesananStatus `json:"status"`

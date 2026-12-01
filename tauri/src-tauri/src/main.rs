@@ -181,7 +181,16 @@ fn galat_offline(b: u8) -> &'static str {
 
 #[cfg(test)]
 mod tes {
-    use super::galat_offline;
+    use super::{galat_offline, tanpa_verbatim};
+    use std::path::PathBuf;
+
+    #[test]
+    fn buang_awalan_verbatim() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(tanpa_verbatim(p(r"\\?\C:\Program Files\PSD POS")), p(r"C:\Program Files\PSD POS"));
+        assert_eq!(tanpa_verbatim(p(r"C:\Users\a\AppData")), p(r"C:\Users\a\AppData"));
+        assert_eq!(tanpa_verbatim(p(r"\\?\UNC\server\share")), p(r"\\?\UNC\server\share"));
+    }
 
     #[test]
     fn baca_status_offline() {
@@ -298,16 +307,17 @@ fn buka_stasiun(app: &AppHandle) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, "stasiun", WebviewUrl::App("stasiun.html".into()))
-        .title("Server & stasiun cetak")
+        .title("Server dan stasiun cetak")
         .inner_size(560.0, 680.0)
         .build();
 }
 
 fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
     let buka = MenuItem::with_id(app, "buka", "Buka PSD POS", true, None::<&str>)?;
-    let stasiun = MenuItem::with_id(app, "stasiun", "Server & stasiun cetak…", true, None::<&str>)?;
+    // "&" di menu Windows menjadi penanda tombol pintas dan tidak tampil, jadi ditulis "dan"
+    let stasiun = MenuItem::with_id(app, "stasiun", "Server dan stasiun cetak…", true, None::<&str>)?;
     // tablet ikut berhenti bertransaksi, jadi tulisannya dibuat jelas
-    let keluar = MenuItem::with_id(app, "keluar", "Matikan server kasir & keluar", true, None::<&str>)?;
+    let keluar = MenuItem::with_id(app, "keluar", "Matikan server kasir dan keluar", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&buka, &stasiun, &keluar])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
@@ -330,6 +340,15 @@ fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+// Windows memberi folder instalasi berawalan \\?\ (C:\Program Files berbentuk \\?\C:\Program Files). Server Go dan
+// MariaDB tidak selalu membacanya dengan benar (pernah membuat halaman kasir 403), jadi dibuang sekali di sini.
+fn tanpa_verbatim(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(s) if !s.starts_with("UNC") => PathBuf::from(s),
+        _ => p,
+    }
 }
 
 // 32 byte acak sebagai 64 huruf hex: password database, secret JWT, token stasiun
@@ -380,8 +399,8 @@ fn main() {
                 status: Mutex::new(Status { pesan: "Mati".into(), ..Default::default() }),
                 berkas,
                 server: Server::default(),
-                data: app.path().app_data_dir()?,
-                res: app.path().resource_dir()?,
+                data: tanpa_verbatim(app.path().app_data_dir()?),
+                res: tanpa_verbatim(app.path().resource_dir()?),
             });
             sh.simpan();
             app.manage(sh.clone());

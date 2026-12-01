@@ -41,8 +41,8 @@ func riwayatFilter(actor *utils.JWTPayload, q dto.RiwayatQuery, from, to time.Ti
 	}
 	if term := strings.TrimSpace(q.Q); term != "" {
 		like := "%" + term + "%"
-		where += " AND (m.nama LIKE ? OR p.atas_nama LIKE ? OR CAST(p.id AS CHAR)=?)"
-		args = append(args, like, like, term)
+		where += " AND (m.nama LIKE ? OR p.atas_nama LIKE ? OR CAST(p.id AS CHAR)=? OR CAST(p.lokal_id AS CHAR)=?)"
+		args = append(args, like, like, term, term)
 	}
 	switch {
 	case actor.Role == types.RoleOwner:
@@ -87,7 +87,7 @@ func (s *RiwayatService) List(actor *utils.JWTPayload, q dto.RiwayatQuery) (*dto
 		listArgs = append(listArgs, q.Tenant)
 	}
 	listArgs = append(append(listArgs, args...), limit, (page-1)*limit)
-	rows, err := s.db.Query(`SELECT `+nilaiTenant+`, p.id, COALESCE(m.nama,''), p.atas_nama, p.status, p.dibuat_at, p.lunas_at, u.nama,
+	rows, err := s.db.Query(`SELECT `+nilaiTenant+`, p.id, COALESCE(p.lokal_id,p.id), COALESCE(m.nama,''), p.atas_nama, p.status, p.dibuat_at, p.lunas_at, u.nama,
 		COALESCE((SELECT k.nama FROM pembayaran b JOIN users k ON k.id=b.diterima_oleh WHERE b.pesanan_id=p.id LIMIT 1),''),
 		(SELECT COALESCE(SUM(harga*qty),0) FROM pesanan_item WHERE pesanan_id=p.id) - p.diskon,
 		(SELECT COALESCE(SUM(qty),0) FROM pesanan_item WHERE pesanan_id=p.id),
@@ -100,7 +100,7 @@ func (s *RiwayatService) List(actor *utils.JWTPayload, q dto.RiwayatQuery) (*dto
 	for rows.Next() {
 		var it dto.RiwayatItem
 		var metode sql.NullString
-		if err := rows.Scan(&it.NilaiTenant, &it.ID, &it.MejaNama, &it.AtasNama, &it.Status, &it.DibuatAt, &it.LunasAt,
+		if err := rows.Scan(&it.NilaiTenant, &it.ID, &it.Nomor, &it.MejaNama, &it.AtasNama, &it.Status, &it.DibuatAt, &it.LunasAt,
 			&it.Pembuat, &it.Kasir, &it.Total, &it.JumlahItem, &metode); err != nil {
 			return nil, err
 		}
