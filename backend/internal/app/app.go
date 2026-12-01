@@ -3,6 +3,7 @@ package app
 import (
 	"database/sql"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -110,15 +111,24 @@ func New(db *sql.DB) *App {
 	})
 
 	f.Static("/uploads", cfg.UploadDir, fiber.Static{MaxAge: 31536000}) // nama file unik per unggahan, aman di-cache lama
+	f.Use(halamanAplikasi(cfg.StaticDir))
 	f.Static("/", cfg.StaticDir)
-	f.Use(func(c *fiber.Ctx) error {
-		if strings.HasPrefix(c.Path(), "/api") || strings.HasPrefix(c.Path(), "/uploads/") {
-			return c.Next()
-		}
-		return c.SendFile(filepath.Join(cfg.StaticDir, "index.html"))
-	})
 
 	return &App{Fiber: f, DB: db}
+}
+
+// halamanAplikasi menjawab rute aplikasi Vue (/denah, /panduan) dengan index.html sebelum sampai ke Static. Urutannya
+// penting: di Windows (server lokal PC kasir) Static menjawab 403 "Directory index is forbidden", bukan 404, untuk
+// alamat yang bukan berkas, jadi fallback sesudah Static tidak pernah tercapai. Alamat berekstensi (.js, .png) tetap
+// ke Static, supaya berkas yang hilang tidak dijawab dengan HTML.
+func halamanAplikasi(dir string) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		p := c.Path()
+		if strings.HasPrefix(p, "/api") || strings.HasPrefix(p, "/uploads/") || path.Ext(p) != "" {
+			return c.Next()
+		}
+		return c.SendFile(filepath.Join(dir, "index.html"))
+	}
 }
 
 func errorHandler(c *fiber.Ctx, err error) error {
