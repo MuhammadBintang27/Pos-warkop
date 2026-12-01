@@ -6,7 +6,7 @@ import { useRun } from '@/composables/useRun'
 import { unduhExcel } from '@/utils/ekspor'
 import { hari, rp, tgl, ymd } from '@/utils/format'
 import { konfirmasi } from '@/utils/confirm'
-import { KATEGORI_PENGELUARAN, labelKategori } from '@/utils/kategori'
+import { KATEGORI_OTOMATIS, KATEGORI_PENGELUARAN, labelKategori } from '@/utils/kategori'
 
 const awalBulan = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
 const PRESET = [
@@ -25,7 +25,8 @@ const data = ref({ items: [], total: 0, totalJumlah: 0 })
 const loading = ref(false)
 const ubah = ref(null) // salinan baris yang sedang diedit
 
-const opsiKategori = [...KATEGORI_PENGELUARAN, { value: 'refund', label: 'Refund bill' }]
+const opsiKategori = [...KATEGORI_PENGELUARAN, ...KATEGORI_OTOMATIS]
+const otomatis = (v) => KATEGORI_OTOMATIS.some((k) => k.value === v)
 
 const params = (extra) => {
   const [dari, sampai] = rentang.value
@@ -96,7 +97,7 @@ onMounted(muat)
 
 <template>
   <div class="stack gap">
-    <PageHeader icon="pi pi-wallet" title="Riwayat Pengeluaran" subtitle="Semua kas keluar, belanja bahan, dan refund">
+    <PageHeader icon="pi pi-wallet" title="Riwayat Pengeluaran" subtitle="Semua kas keluar, belanja bahan, refund, dan setoran tenant">
       <button v-for="p in PRESET" :key="p.label" class="pill" @click="rentang = p.range()">{{ p.label }}</button>
       <DatePicker v-model="rentang" selection-mode="range" date-format="dd/mm/yy" :manual-input="false" show-icon placeholder="Pilih tanggal" />
     </PageHeader>
@@ -129,7 +130,7 @@ onMounted(muat)
         <Column field="oleh" header="Dicatat oleh" />
         <Column class="aksi">
           <template #body="{ data: p }">
-            <template v-if="p.kategori !== 'refund'">
+            <template v-if="!otomatis(p.kategori)">
               <Button icon="pi pi-pencil" text rounded aria-label="Ubah" @click="ubah = { ...p }" />
               <Button icon="pi pi-trash" text rounded severity="danger" aria-label="Hapus" @click="hapus(p)" />
             </template>

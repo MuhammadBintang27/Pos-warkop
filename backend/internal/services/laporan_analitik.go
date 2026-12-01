@@ -149,7 +149,7 @@ func (s *LaporanService) tren(kid int64, from, to time.Time) ([]dto.TrenHari, er
 		return nil, err
 	}
 	biaya, err := s.perTanggal(`SELECT DATE(sh.buka_at), SUM(e.jumlah) FROM pengeluaran e JOIN shift sh ON sh.id=e.shift_id
-		WHERE e.klien_id=? AND e.kategori NOT IN ('bahan','refund') AND sh.buka_at>=? AND sh.buka_at<? GROUP BY 1`, kid, from, to)
+		WHERE e.klien_id=? AND e.kategori NOT IN ('bahan','refund','setoran') AND sh.buka_at>=? AND sh.buka_at<? GROUP BY 1`, kid, from, to)
 	if err != nil {
 		return nil, err
 	}

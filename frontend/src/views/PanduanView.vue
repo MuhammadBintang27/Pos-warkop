@@ -218,7 +218,7 @@ const TOPIK = [
         sub: 'Closing tenant',
         langkah: [
           'Buka **Laporan › Tenant**, pilih tanggal, lalu **Closing** per tenant (atau **Closing semua**). Angkanya dibekukan supaya setoran tidak berubah diam-diam.',
-          'Cetak bill closing, serahkan uangnya ke tenant, lalu **Tandai disetor**.',
+          'Cetak bill closing, serahkan uangnya ke tenant, lalu **Tandai disetor**. Bila uangnya dari laci, biarkan **Uang diambil dari laci** tercentang (shift harus buka) dan jangan catat lagi di Kas Keluar.',
           'Setor mingguan: pilih rentang beberapa hari, lalu **Cetak rekap periode** dan **Tandai disetor** sekaligus.',
           'Closing yang belum disetor masih bisa dibatalkan.',
         ],

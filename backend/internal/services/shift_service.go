@@ -169,14 +169,14 @@ func (s *ShiftService) RiwayatPengeluaran(kid int64, q dto.PengeluaranQuery) (*d
 	return out, rows.Err()
 }
 
-// pengeluaranBisaDiubah: refund terikat ke bill yang di-refund, jadi tidak boleh dikoreksi dari sini.
+// pengeluaranBisaDiubah: refund dan setoran terikat ke bill atau closing-nya, jadi tidak boleh dikoreksi dari sini.
 func (s *ShiftService) pengeluaranBisaDiubah(kid, id int64) error {
 	var kategori string
 	if s.db.QueryRow("SELECT kategori FROM pengeluaran WHERE id=? AND klien_id=?", id, kid).Scan(&kategori) != nil {
 		return types.NotFound("Pengeluaran")
 	}
-	if kategori == "refund" {
-		return types.BadRequest("Pengeluaran refund tercatat otomatis dari refund bill dan tidak bisa diubah")
+	if kategori == "refund" || kategori == "setoran" {
+		return types.BadRequest("Pengeluaran refund dan setoran tenant tercatat otomatis dan tidak bisa diubah")
 	}
 	return nil
 }

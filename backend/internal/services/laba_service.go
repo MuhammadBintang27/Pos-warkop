@@ -105,8 +105,8 @@ func (s *LabaService) LabaRugi(kid int64, dari, sampai string) (*dto.LabaRugiRes
 			return nil, err
 		}
 		k.DalamHPP = k.Kategori == "bahan"
-		// refund sudah mengurangi pendapatan karena bill-nya batal; jangan dikurangkan dua kali
-		if !k.DalamHPP && k.Kategori != "refund" {
+		// refund sudah mengurangi pendapatan (bill batal) dan setoran bukan pendapatan pemilik; jangan dikurangkan lagi
+		if !k.DalamHPP && k.Kategori != "refund" && k.Kategori != "setoran" {
 			out.TotalPengeluaran += k.Total
 		}
 		out.Pengeluaran = append(out.Pengeluaran, k)

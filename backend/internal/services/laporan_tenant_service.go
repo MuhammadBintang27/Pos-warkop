@@ -404,59 +404,86 @@ func (s *LaporanTenantService) Closing(actor *utils.JWTPayload, req dto.ClosingR
 	})
 }
 
-func (s *LaporanTenantService) adaClosing(kid, id int64) bool {
-	var x int
-	return s.db.QueryRow("SELECT 1 FROM closing_tenant WHERE id=? AND klien_id=?", id, kid).Scan(&x) == nil
-}
-
-func (s *LaporanTenantService) Setor(actor *utils.JWTPayload, id int64) error {
-	kid := actor.KlienID
-	var sendiri bool
-	if s.db.QueryRow("SELECT t.milik_sendiri FROM closing_tenant c JOIN tenant t ON t.id=c.tenant_id WHERE c.id=? AND c.klien_id=?", id, kid).Scan(&sendiri) != nil {
+func (s *LaporanTenantService) Setor(actor *utils.JWTPayload, id int64, luarLaci bool) error {
+	var tenantID int64
+	var tgl time.Time
+	if s.db.QueryRow("SELECT tenant_id,tanggal FROM closing_tenant WHERE id=? AND klien_id=?", id, actor.KlienID).Scan(&tenantID, &tgl) != nil {
 		return types.NotFound("Closing")
 	}
-	if sendiri {
-		return types.BadRequest("Tenant milik sendiri tidak ada setoran")
-	}
-	res, err := s.db.Exec("UPDATE closing_tenant SET disetor_at=?, disetor_oleh=? WHERE id=? AND klien_id=? AND disetor_at IS NULL", time.Now(), actor.UserID, id, kid)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if !s.adaClosing(kid, id) {
-			return types.NotFound("Closing")
-		}
+	// satu closing = periode satu hari, karena closing unik per tenant per tanggal
+	n, err := s.tandaiSetor(actor, tenantID, tgl.Format(dateLayout), tgl.AddDate(0, 0, 1).Format(dateLayout), luarLaci)
+	if err == nil && n == 0 {
 		return types.BadRequest("Sudah ditandai disetor")
 	}
-	return nil
+	return err
 }
 
 // SetorPeriode menandai semua closing tenant yang belum disetor dalam rentang tanggal sebagai disetor sekaligus.
 // Hari yang belum di-closing tidak ikut: closing dulu supaya angkanya terkunci.
 func (s *LaporanTenantService) SetorPeriode(actor *utils.JWTPayload, req dto.SetorPeriodeRequest) (int, error) {
-	kid := actor.KlienID
 	from, to, err := parseRange(req.Dari, req.Sampai, time.Now())
 	if err != nil {
 		return 0, err
 	}
-	var sendiri bool
-	if s.db.QueryRow("SELECT milik_sendiri FROM tenant WHERE id=? AND klien_id=?", req.TenantID, kid).Scan(&sendiri) != nil {
-		return 0, types.NotFound("Tenant")
+	n, err := s.tandaiSetor(actor, req.TenantID, from.Format(dateLayout), to.Format(dateLayout), req.LuarLaci)
+	if err == nil && n == 0 {
+		return 0, types.BadRequest("Tidak ada closing yang belum disetor pada rentang ini")
 	}
-	if sendiri {
-		return 0, types.BadRequest("Tenant milik sendiri tidak ada setoran")
-	}
-	res, err := s.db.Exec(`UPDATE closing_tenant SET disetor_at=?, disetor_oleh=?
-		WHERE klien_id=? AND tenant_id=? AND tanggal>=? AND tanggal<? AND disetor_at IS NULL`,
-		time.Now(), actor.UserID, kid, req.TenantID, from.Format(dateLayout), to.Format(dateLayout))
+	return n, err
+}
+
+// tandaiSetor menandai closing pada [dari, sebelum) sebagai disetor. Kecuali dibayar di luar laci, totalnya dicatat
+// sebagai pengeluaran 'setoran' di shift aktif supaya kas laci cocok saat tutup shift.
+func (s *LaporanTenantService) tandaiSetor(actor *utils.JWTPayload, tenantID int64, dari, sebelum string, luarLaci bool) (int, error) {
+	kid := actor.KlienID
+	var n, total int
+	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
+		var nama string
+		var sendiri bool
+		// kunci tenant: dua orang yang menekan tombol bersamaan antre, jadi setoran tidak tercatat dua kali
+		if tx.QueryRow("SELECT nama,milik_sendiri FROM tenant WHERE id=? AND klien_id=? FOR UPDATE", tenantID, kid).Scan(&nama, &sendiri) != nil {
+			return types.NotFound("Tenant")
+		}
+		if sendiri {
+			return types.BadRequest("Tenant milik sendiri tidak ada setoran")
+		}
+		const where = " WHERE klien_id=? AND tenant_id=? AND tanggal>=? AND tanggal<? AND disetor_at IS NULL"
+		var awal, akhir sql.NullTime
+		if err := tx.QueryRow("SELECT COUNT(*), COALESCE(SUM(setor),0), MIN(tanggal), MAX(tanggal) FROM closing_tenant"+where+" FOR UPDATE",
+			kid, tenantID, dari, sebelum).Scan(&n, &total, &awal, &akhir); err != nil {
+			return err
+		}
+		if n == 0 {
+			return nil
+		}
+		if _, err := tx.Exec("UPDATE closing_tenant SET disetor_at=?, disetor_oleh=?"+where, time.Now(), actor.UserID, kid, tenantID, dari, sebelum); err != nil {
+			return err
+		}
+		if luarLaci || total <= 0 {
+			return nil
+		}
+		shiftID, err := activeShiftID(tx, kid)
+		if _, ok := utils.AsHTTPError(err); ok {
+			return types.BadRequest("Buka shift dulu: uang setoran diambil dari kas laci")
+		} else if err != nil {
+			return err
+		}
+		_, err = tx.Exec("INSERT INTO pengeluaran (klien_id,shift_id,keterangan,jumlah,kategori,dicatat_oleh,at) VALUES (?,?,?,?,'setoran',?,?)",
+			kid, shiftID, keteranganSetor(nama, awal.Time, akhir.Time), total, actor.UserID, time.Now())
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return 0, types.BadRequest("Tidak ada closing yang belum disetor pada rentang ini")
+	return n, nil
+}
+
+func keteranganSetor(nama string, awal, akhir time.Time) string {
+	tgl := awal.Format("02/01/2006")
+	if !akhir.Equal(awal) {
+		tgl += " - " + akhir.Format("02/01/2006")
 	}
-	return int(n), nil
+	return fmt.Sprintf("Setoran tenant %s (%s)", nama, tgl)
 }
 
 // BatalClosing menghapus closing yang belum disetor dan melepaskan bill talangannya kembali menjadi tertunda.

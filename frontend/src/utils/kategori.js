@@ -7,5 +7,9 @@ export const KATEGORI_PENGELUARAN = [
   { value: 'lainnya', label: 'Lainnya' },
 ]
 
-// 'refund' dicatat otomatis oleh refund bill, jadi tidak ada di pilihan input manual
-export const labelKategori = (v) => KATEGORI_PENGELUARAN.find((k) => k.value === v)?.label ?? (v === 'refund' ? 'Refund bill' : v)
+// dicatat otomatis (refund bill, tandai disetor), jadi tidak ada di pilihan input manual dan tidak bisa diubah
+export const KATEGORI_OTOMATIS = [
+  { value: 'refund', label: 'Refund bill' },
+  { value: 'setoran', label: 'Setoran tenant' },
+]
+export const labelKategori = (v) => [...KATEGORI_PENGELUARAN, ...KATEGORI_OTOMATIS].find((k) => k.value === v)?.label ?? v

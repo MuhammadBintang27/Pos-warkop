@@ -82,7 +82,13 @@ func (h *LaporanTenantController) Setor(c *fiber.Ctx) error {
 	if err != nil {
 		return handleErr(c, err, "")
 	}
-	if err := h.svc.Setor(middleware.CurrentUser(c), id); err != nil {
+	var req dto.SetorRequest
+	if len(c.Body()) > 0 { // tanpa body (aplikasi versi lama) = dari laci
+		if err := middleware.ParseAndValidate(c, &req); err != nil {
+			return err
+		}
+	}
+	if err := h.svc.Setor(middleware.CurrentUser(c), id, req.LuarLaci); err != nil {
 		return handleErr(c, err, "Setor error")
 	}
 	return utils.SendSuccess(c, fiber.StatusOK, "Ditandai sudah disetor")

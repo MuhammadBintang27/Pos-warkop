@@ -67,8 +67,9 @@ const multiHari = computed(() => {
   return !!(dari && sampai && ymd(dari) !== ymd(sampai))
 })
 const barisPeriode = computed(() => (filterTenant.value ? [...baris.value].sort((a, b) => a.tanggal.localeCompare(b.tanggal)) : []))
-const siapSetor = computed(() => barisPeriode.value.filter((b) => b.status === 'closing').length)
-const belumPeriode = computed(() => barisPeriode.value.filter((b) => b.status === 'belum' || b.status === 'berubah').length)
+// sama dengan yang ditandai server: semua closing belum disetor, termasuk yang berubah sesudah closing (angka saat closing)
+const siapSetor = computed(() => barisPeriode.value.filter((b) => b.closingId && !b.disetorAt && !b.milikSendiri))
+const belumPeriode = computed(() => barisPeriode.value.filter((b) => b.status === 'belum').length)
 
 const cetakRekap = () =>
   run(async () => {
@@ -91,18 +92,37 @@ const cetakRekap = () =>
     if (antre) toast.add({ severity: 'success', summary: 'Rekap dikirim ke printer kasir', life: 2500 })
   })
 
+// konfirmasi setor: nilai yang disetor dan sumber uangnya (bawaan dari laci)
+const minta = ref(null)
+const mintaBuka = ref(false)
+const dariLaci = ref(true)
+const mengirim = ref(false)
+
+function mintaSetor(data) {
+  minta.value = data
+  dariLaci.value = true
+  mintaBuka.value = true
+}
+
+async function kirimSetor() {
+  mengirim.value = true
+  await run(async () => {
+    await minta.value.kirim(!dariLaci.value)
+    mintaBuka.value = false
+  }, 'Ditandai sudah disetor')
+  mengirim.value = false
+}
+
 function setorPeriode() {
   const [dari, sampai] = rentang.value
   const sisa = belumPeriode.value ? ` ${belumPeriode.value} hari yang belum di-closing tidak ikut; closing dulu bila ingin dimasukkan.` : ''
-  konfirmasi(confirm, {
-    header: 'Tandai disetor?',
-    message: `${siapSetor.value} hari closing ${tenantPilih.value.nama} (${tanggalIndo(ymd(dari))} - ${tanggalIndo(ymd(sampai))}) ditandai sudah disetor.${sisa}`,
-    label: 'Tandai disetor',
-    accept: () =>
-      run(async () => {
-        await post('/closing/setor-periode', { tenantId: filterTenant.value, dari: ymd(dari), sampai: ymd(sampai) })
-        await muatHarian()
-      }, 'Ditandai sudah disetor'),
+  mintaSetor({
+    pesan: `${siapSetor.value.length} hari closing ${tenantPilih.value.nama} (${tanggalIndo(ymd(dari))} - ${tanggalIndo(ymd(sampai))}) ditandai sudah disetor.${sisa}`,
+    jumlah: siapSetor.value.reduce((s, b) => s + b.setor, 0),
+    kirim: async (luarLaci) => {
+      await post('/closing/setor-periode', { tenantId: filterTenant.value, dari: ymd(dari), sampai: ymd(sampai), luarLaci })
+      await muatHarian()
+    },
   })
 }
 
@@ -161,12 +181,18 @@ const submitPilihan = (ids) =>
     pilihBuka.value = false
   }, 'Closing berhasil')
 
-const setor = (b) =>
-  run(async () => {
-    await post(`/closing/${b.closingId}/setor`)
-    await muatHarian()
-    bukaBill(b)
-  }, 'Ditandai sudah disetor')
+function setor(b) {
+  billBuka.value = false
+  mintaSetor({
+    pesan: `Closing ${b.nama} tanggal ${tanggalIndo(b.tanggal)} ditandai sudah disetor.`,
+    jumlah: b.setor,
+    kirim: async (luarLaci) => {
+      await post(`/closing/${b.closingId}/setor`, { luarLaci })
+      await muatHarian()
+      bukaBill(b)
+    },
+  })
+}
 
 function batalClosing(b) {
   konfirmasi(confirm, {
@@ -268,12 +294,12 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
                 <span>
                   <strong>Setor periode {{ tenantPilih.nama }}</strong>
                   <small class="redup">
-                    {{ barisPeriode.length }} hari<template v-if="belumPeriode"> · {{ belumPeriode }} belum di-closing</template><template v-if="!tenantPilih.milikSendiri"> · {{ siapSetor }} siap disetor</template>
+                    {{ barisPeriode.length }} hari<template v-if="belumPeriode"> · {{ belumPeriode }} belum di-closing</template><template v-if="!tenantPilih.milikSendiri"> · {{ siapSetor.length }} siap disetor</template>
                   </small>
                 </span>
                 <span class="kanan">
                   <Button :label="tenantPilih.milikSendiri ? 'Cetak rekap pendapatan' : 'Cetak rekap periode'" icon="pi pi-print" severity="secondary" outlined @click="cetakRekap" />
-                  <Button v-if="!tenantPilih.milikSendiri" :label="`Tandai disetor (${siapSetor} hari)`" icon="pi pi-check" :disabled="!siapSetor" @click="setorPeriode" />
+                  <Button v-if="!tenantPilih.milikSendiri" :label="`Tandai disetor (${siapSetor.length} hari)`" icon="pi pi-check" :disabled="!siapSetor.length" @click="setorPeriode" />
                 </span>
               </div>
               <small v-else-if="tenantPilih && !multiHari" class="redup">Untuk setor mingguan: pilih rentang beberapa hari (mis. 7 hari) agar muncul tombol rekap dan tandai disetor sekaligus.</small>
@@ -429,6 +455,18 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
 
     <ClosingDialog v-model:visible="pilihBuka" :baris="pilihBill.baris" :bills="pilihBill.bills" @submit="submitPilihan" />
     <BillClosingDialog v-model:visible="billBuka" :baris="bill" :tertunda="bill?.milikSendiri ? null : tertundaBill" />
+    <Dialog v-model:visible="mintaBuka" modal header="Tandai disetor?" :style="{ width: '28rem' }" :breakpoints="{ '600px': '96vw' }">
+      <div v-if="minta" class="stack">
+        <span>{{ minta.pesan }}</span>
+        <strong>Setor ke tenant: {{ rp(minta.jumlah) }}</strong>
+        <label class="laci"><Checkbox v-model="dariLaci" input-id="dari-laci" binary /><span>Uang diambil dari laci</span></label>
+        <small class="redup">{{ dariLaci ? 'Dicatat sebagai kas keluar di shift yang sedang buka.' : 'Tidak mengurangi uang laci (transfer atau uang pemilik).' }}</small>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" text @click="mintaBuka = false" />
+        <Button label="Tandai disetor" icon="pi pi-check" :loading="mengirim" @click="kirimSetor" />
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -470,6 +508,11 @@ h3 {
 }
 .tt {
   margin-left: 10px;
+}
+.laci {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .aksi-detail {
   display: flex;
