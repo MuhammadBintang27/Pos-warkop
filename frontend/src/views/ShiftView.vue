@@ -9,27 +9,27 @@ import { labelKategori } from '@/utils/kategori'
 import { hari, rp, tgl, ymd } from '@/utils/format'
 
 const PRESET = [
+  { label: 'Hari ini', range: () => [hari(), hari()] },
   { label: '7 hari', range: () => [hari(-6), hari()] },
   { label: 'Bulan ini', range: () => [new Date(new Date().getFullYear(), new Date().getMonth(), 1), hari()] },
   { label: '3 bulan', range: () => [hari(-89), hari()] },
 ]
-const PER_HALAMAN = 20
 
 const run = useRun()
 const peng = usePengaturanStore()
 const rentang = ref([hari(-29), hari()])
 const kasir = ref(null)
 const hanyaSelisih = ref(false)
-const page = ref(0)
+const tanggalBuka = ref(null) // 'YYYY-MM-DD' yang sedang dibuka; null = daftar tanggal
 const data = ref({ items: [], total: 0, totalSelisih: 0 })
 const users = ref([])
 const loading = ref(false)
 const detail = ref(null)
 const detailBuka = ref(false)
 
-const params = (p = page.value) => {
+const params = () => {
   const [dari, sampai] = rentang.value
-  const q = { dari: ymd(dari), sampai: ymd(sampai || dari), page: p }
+  const q = { dari: ymd(dari), sampai: ymd(sampai || dari), semua: true }
   if (kasir.value) q.kasir = kasir.value
   if (hanyaSelisih.value) q.selisih = true
   return q
@@ -44,7 +44,7 @@ async function muat() {
 
 watch([rentang, kasir, hanyaSelisih], () => {
   if (rentang.value[1] === null) return
-  page.value = 0
+  tanggalBuka.value = null
   muat()
 })
 
@@ -62,13 +62,31 @@ const durasi = (s) => {
 const tagSelisih = (s) => (s.selisih == null ? null : s.selisih === 0 ? 'success' : s.selisih > 0 ? 'warn' : 'danger')
 const kasirOpsi = computed(() => users.value.filter((u) => u.role === 'kasir' || u.role === 'owner'))
 
+// satu baris per tanggal shift dibuka, jadi shift yang lewat tengah malam tetap satu hari; shift terbaru di atas
+const perHari = computed(() => {
+  const peta = new Map()
+  for (const s of data.value.items) {
+    const tanggal = ymd(new Date(s.bukaAt))
+    let h = peta.get(tanggal)
+    if (!h) peta.set(tanggal, (h = { tanggal, shift: [], bill: 0, penjualan: 0, tunai: 0, keluar: 0, selisih: null, berjalan: false }))
+    h.shift.unshift(s) // dalam satu hari: pagi dulu
+    h.bill += s.bill
+    h.penjualan += s.penjualan
+    h.tunai += s.tunai
+    h.keluar += s.keluar
+    if (s.selisih != null) h.selisih = (h.selisih ?? 0) + s.selisih
+    if (!s.tutupAt) h.berjalan = true
+  }
+  return [...peta.values()]
+})
+const hariBuka = computed(() => perHari.value.find((h) => h.tanggal === tanggalBuka.value) ?? null)
+const namaTanggal = (t) => new Date(`${t}T00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const tersaring = computed(() => !!kasir.value || hanyaSelisih.value)
+
 const cetak = () => run(async () => (await cetakShift(detail.value, peng.settings)) && null, 'Laporan shift dicetak')
 
-// Excel memuat semua halaman pada rentang dan filter yang sama
 async function excel() {
   await run(async () => {
-    const semua = []
-    for (let p = 0; p * PER_HALAMAN < data.value.total; p++) semua.push(...(await get('/shift', { params: params(p) })).items)
     const [dari, sampai] = rentang.value
     await unduhExcel(`shift-${ymd(dari)}_${ymd(sampai || dari)}.xlsx`, [
       {
@@ -80,7 +98,7 @@ async function excel() {
           { header: 'Pengeluaran', key: 'keluar', uang: true, lebar: 16 }, { header: 'Kas sistem', key: 'kasSistem', uang: true, lebar: 16 },
           { header: 'Kas dihitung', key: 'kasHitung', uang: true, lebar: 16 }, { header: 'Selisih', key: 'selisih', uang: true, lebar: 14 },
         ],
-        baris: semua.map((s) => ({ ...s, buka: tgl(s.bukaAt), tutup: s.tutupAt ? tgl(s.tutupAt) : 'berjalan' })),
+        baris: data.value.items.map((s) => ({ ...s, buka: tgl(s.bukaAt), tutup: s.tutupAt ? tgl(s.tutupAt) : 'berjalan' })),
       },
     ])
   }, 'Excel diunduh')
@@ -100,7 +118,7 @@ onMounted(() => {
       <Button label="Excel" icon="pi pi-file-excel" severity="secondary" outlined :disabled="!data.total" @click="excel" />
     </PageHeader>
 
-    <div class="stats">
+    <div v-if="!hariBuka" class="stats">
       <StatCard icon="pi pi-clock" label="Jumlah shift" :value="String(data.total)" />
       <StatCard icon="pi pi-exclamation-circle" label="Total selisih kas" :value="rp(data.totalSelisih)" />
     </div>
@@ -110,46 +128,82 @@ onMounted(() => {
         <Select v-model="kasir" :options="kasirOpsi" option-label="nama" option-value="id" placeholder="Semua kasir" show-clear class="kasir" />
         <label class="cek"><Checkbox v-model="hanyaSelisih" binary input-id="selisih" /><span>Hanya yang ada selisih kas</span></label>
       </div>
+      <small v-if="tersaring" class="redup">Angka di bawah hanya menjumlahkan shift yang lolos filter.</small>
+
+      <!-- tingkat 1: daftar tanggal -->
       <DataTable
-        :value="data.items"
+        v-if="!hariBuka"
+        :value="perHari"
         :loading="loading"
         size="small"
-        lazy
         paginator
-        :rows="PER_HALAMAN"
-        :total-records="data.total"
-        :first="page * PER_HALAMAN"
+        :rows="20"
         :always-show-paginator="false"
         scrollable
+        row-hover
+        class="tanggal"
         empty-message="Tidak ada shift pada rentang ini"
-        @page="(e) => ((page = e.page), muat())"
+        @row-click="(e) => (tanggalBuka = e.data.tanggal)"
       >
-        <Column header="Buka">
-          <template #body="{ data: s }">{{ tgl(s.bukaAt) }}<small class="redup"><br />{{ s.kasir }}</small></template>
-        </Column>
-        <Column header="Tutup">
-          <template #body="{ data: s }">
-            <template v-if="s.tutupAt">{{ tgl(s.tutupAt) }}<small class="redup"><br />{{ s.tutupOleh }} · {{ durasi(s) }}</small></template>
-            <Tag v-else value="Berjalan" severity="info" />
+        <Column header="Tanggal">
+          <template #body="{ data: h }">
+            <Button :label="namaTanggal(h.tanggal)" link class="pilih-tanggal" @click.stop="tanggalBuka = h.tanggal" />
+            <Tag v-if="h.berjalan" value="Berjalan" severity="info" />
           </template>
         </Column>
-        <Column field="bill" header="Bill" />
-        <Column header="Penjualan"><template #body="{ data: s }">{{ rp(s.penjualan) }}</template></Column>
-        <Column header="Tunai masuk"><template #body="{ data: s }">{{ rp(s.tunai) }}</template></Column>
-        <Column header="Pengeluaran"><template #body="{ data: s }">{{ s.keluar ? rp(s.keluar) : '—' }}</template></Column>
-        <Column header="Kas sistem / dihitung">
-          <template #body="{ data: s }">
-            <template v-if="s.kasSistem != null">{{ rp(s.kasSistem) }}<small class="redup"><br />{{ s.kasHitung != null ? rp(s.kasHitung) : '—' }}</small></template>
-            <span v-else class="redup">—</span>
-          </template>
-        </Column>
+        <Column header="Shift"><template #body="{ data: h }">{{ h.shift.length }}</template></Column>
+        <Column header="Penjualan"><template #body="{ data: h }">{{ rp(h.penjualan) }}</template></Column>
         <Column header="Selisih">
-          <template #body="{ data: s }"><Tag v-if="tagSelisih(s)" :value="rp(s.selisih)" :severity="tagSelisih(s)" /></template>
+          <template #body="{ data: h }"><Tag v-if="tagSelisih(h)" :value="rp(h.selisih)" :severity="tagSelisih(h)" /></template>
         </Column>
-        <Column>
-          <template #body="{ data: s }"><Button icon="pi pi-eye" text severity="secondary" aria-label="Detail" @click="lihat(s)" /></template>
-        </Column>
+        <Column><template #body><i class="pi pi-chevron-right redup" /></template></Column>
       </DataTable>
+
+      <!-- tingkat 2: total hari itu, lalu per shift -->
+      <div v-else class="stack">
+        <div class="kepala">
+          <Button label="Semua tanggal" icon="pi pi-arrow-left" severity="secondary" text @click="tanggalBuka = null" />
+          <strong>{{ namaTanggal(hariBuka.tanggal) }}</strong>
+        </div>
+
+        <div class="stats">
+          <StatCard icon="pi pi-wallet" label="Total penjualan" :value="rp(hariBuka.penjualan)" />
+          <StatCard icon="pi pi-receipt" label="Bill lunas" :value="String(hariBuka.bill)" />
+          <StatCard icon="pi pi-money-bill" label="Tunai masuk" :value="rp(hariBuka.tunai)" />
+          <StatCard icon="pi pi-send" label="Pengeluaran dari laci" :value="rp(hariBuka.keluar)" />
+          <StatCard icon="pi pi-exclamation-circle" label="Selisih kas" :value="hariBuka.selisih == null ? '—' : rp(hariBuka.selisih)" />
+        </div>
+        <small v-if="hariBuka.berjalan" class="redup">Masih ada shift berjalan, jadi selisih kasnya belum dihitung.</small>
+
+        <strong>Per shift</strong>
+        <DataTable :value="hariBuka.shift" :loading="loading" size="small" scrollable>
+          <Column header="Buka">
+            <template #body="{ data: s }">{{ tgl(s.bukaAt) }}<small class="redup"><br />{{ s.kasir }}</small></template>
+          </Column>
+          <Column header="Tutup">
+            <template #body="{ data: s }">
+              <template v-if="s.tutupAt">{{ tgl(s.tutupAt) }}<small class="redup"><br />{{ s.tutupOleh }} · {{ durasi(s) }}</small></template>
+              <Tag v-else value="Berjalan" severity="info" />
+            </template>
+          </Column>
+          <Column field="bill" header="Bill" />
+          <Column header="Penjualan"><template #body="{ data: s }">{{ rp(s.penjualan) }}</template></Column>
+          <Column header="Tunai masuk"><template #body="{ data: s }">{{ rp(s.tunai) }}</template></Column>
+          <Column header="Pengeluaran"><template #body="{ data: s }">{{ s.keluar ? rp(s.keluar) : '—' }}</template></Column>
+          <Column header="Kas sistem / dihitung">
+            <template #body="{ data: s }">
+              <template v-if="s.kasSistem != null">{{ rp(s.kasSistem) }}<small class="redup"><br />{{ s.kasHitung != null ? rp(s.kasHitung) : '—' }}</small></template>
+              <span v-else class="redup">—</span>
+            </template>
+          </Column>
+          <Column header="Selisih">
+            <template #body="{ data: s }"><Tag v-if="tagSelisih(s)" :value="rp(s.selisih)" :severity="tagSelisih(s)" /></template>
+          </Column>
+          <Column>
+            <template #body="{ data: s }"><Button icon="pi pi-eye" text severity="secondary" aria-label="Detail" @click="lihat(s)" /></template>
+          </Column>
+        </DataTable>
+      </div>
     </section>
 
     <Dialog v-model:visible="detailBuka" modal :header="detail ? `Shift #${detail.id}` : 'Shift'" :style="{ width: '32rem' }" :breakpoints="{ '600px': '96vw' }">
@@ -206,6 +260,19 @@ onMounted(() => {
 }
 .box {
   padding: 14px;
+}
+.tanggal :deep(tbody tr) {
+  cursor: pointer;
+}
+.pilih-tanggal {
+  padding-inline: 0;
+  margin-right: 8px;
+}
+.kepala {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .filters {
   display: flex;

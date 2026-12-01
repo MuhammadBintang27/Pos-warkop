@@ -8,7 +8,7 @@ import (
 
 const shiftPerHalaman = 20
 
-// RiwayatShift: daftar shift berhalaman (server) dengan angka ringkas per shift; filter kasir dan "hanya selisih".
+// RiwayatShift: daftar shift (per halaman, atau semua) dengan angka ringkas per shift; filter kasir dan "hanya selisih".
 func (s *ShiftService) Riwayat(kid int64, q dto.ShiftQuery) (*dto.ShiftListResponse, error) {
 	from, to, err := parseRange(q.Dari, q.Sampai, time.Now())
 	if err != nil {
@@ -27,13 +27,17 @@ func (s *ShiftService) Riwayat(kid int64, q dto.ShiftQuery) (*dto.ShiftListRespo
 	if err := s.db.QueryRow("SELECT COUNT(*), COALESCE(SUM(s.kas_hitung-s.kas_sistem),0)"+where, args...).Scan(&out.Total, &out.TotalSelisih); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT s.id,u.nama,COALESCE(ut.nama,''),s.buka_at,s.tutup_at,s.kas_awal,s.kas_sistem,s.kas_hitung,
+	sql := `SELECT s.id,u.nama,COALESCE(ut.nama,''),s.buka_at,s.tutup_at,s.kas_awal,s.kas_sistem,s.kas_hitung,
 		(SELECT COUNT(*) FROM pesanan p WHERE p.shift_id=s.id AND p.status='lunas'),
 		(SELECT COALESCE(SUM(b.jumlah),0) FROM pembayaran b JOIN pesanan p ON p.id=b.pesanan_id AND p.status='lunas' WHERE b.shift_id=s.id),
 		(SELECT COALESCE(SUM(b.jumlah),0) FROM pembayaran b WHERE b.shift_id=s.id AND b.metode='tunai')
 			+ (SELECT COALESCE(SUM(k.jumlah),0) FROM kasbon_bayar k WHERE k.shift_id=s.id AND k.metode='tunai'),
-		(SELECT COALESCE(SUM(e.jumlah),0) FROM pengeluaran e WHERE e.shift_id=s.id)`+where+
-		" ORDER BY s.buka_at DESC, s.id DESC LIMIT ? OFFSET ?", append(args, shiftPerHalaman, q.Page*shiftPerHalaman)...)
+		(SELECT COALESCE(SUM(e.jumlah),0) FROM pengeluaran e WHERE e.shift_id=s.id)` + where + " ORDER BY s.buka_at DESC, s.id DESC"
+	if !q.Semua {
+		sql += " LIMIT ? OFFSET ?"
+		args = append(args, shiftPerHalaman, q.Page*shiftPerHalaman)
+	}
+	rows, err := s.db.Query(sql, args...)
 	if err != nil {
 		return nil, err
 	}

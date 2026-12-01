@@ -227,7 +227,7 @@ const TOPIK = [
         sub: 'Laporan lain',
         langkah: [
           '**Ringkasan & Tren**, **Kategori, Tenant & Jam**, **Kinerja Karyawan**, **Kasbon & Stok**.',
-          '**Riwayat Shift**: penjualan dan selisih kas tiap shift.',
+          '**Riwayat Shift**: pilih tanggal untuk melihat total hari itu, lalu penjualan dan selisih kas tiap shift.',
           '**Laba Rugi**: penjualan dikurangi HPP (resep/harga beli), pengeluaran, dan gaji yang sudah dibayar.',
         ],
       },

@@ -105,6 +105,7 @@ type ShiftQuery struct {
 	Kasir   int64  `query:"kasir" validate:"gte=0"`
 	Selisih bool   `query:"selisih"` // hanya shift yang kas dihitungnya beda dengan kas sistem
 	Page    int    `query:"page" validate:"gte=0"`
+	Semua   bool   `query:"semua"` // tanpa halaman, untuk rekap per tanggal
 }
 
 type ShiftRingkas struct {
