@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -20,6 +21,9 @@ func TestHalamanAplikasi(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>aplikasi"), 0o644)
 	os.WriteFile(filepath.Join(dir, "assets", "app.js"), []byte("console.log(1)"), 0o644)
 
+	if runtime.GOOS == "windows" {
+		dir = `\\?\` + dir // Tauri memberi folder instalasi dalam bentuk ini
+	}
 	f := fiber.New()
 	f.Use(halamanAplikasi(dir))
 	f.Static("/", dir)

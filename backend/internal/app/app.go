@@ -121,13 +121,19 @@ func New(db *sql.DB) *App {
 // penting: di Windows (server lokal PC kasir) Static menjawab 403 "Directory index is forbidden", bukan 404, untuk
 // alamat yang bukan berkas, jadi fallback sesudah Static tidak pernah tercapai. Alamat berekstensi (.js, .png) tetap
 // ke Static, supaya berkas yang hilang tidak dijawab dengan HTML.
+// Dibaca langsung, bukan SendFile: folder instalasi dari Tauri berawalan \\?\ dan SendFile salah membacanya (403).
 func halamanAplikasi(dir string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		p := c.Path()
 		if strings.HasPrefix(p, "/api") || strings.HasPrefix(p, "/uploads/") || path.Ext(p) != "" {
 			return c.Next()
 		}
-		return c.SendFile(filepath.Join(dir, "index.html"))
+		html, err := os.ReadFile(filepath.Join(dir, "index.html"))
+		if err != nil {
+			return err
+		}
+		c.Type("html")
+		return c.Send(html)
 	}
 }
 
