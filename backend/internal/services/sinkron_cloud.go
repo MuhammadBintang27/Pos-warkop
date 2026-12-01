@@ -55,7 +55,8 @@ func (s *SinkronCloud) Daftar(req dto.LoginRequest) (*dto.SinkronToken, error) {
 	kid := res.User.KlienID
 	// tiket di antrean cloud tidak ikut pindah: setelah ini stasiun cetak hanya mengambil dari PC kasir
 	var antri int
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM cetak_job WHERE klien_id=? AND status='antri'", kid).Scan(&antri); err != nil {
+	// tiket kedaluwarsa tidak dihitung: tidak akan dicetak lagi dan tidak tampil di halaman Belum Tercetak untuk ditutup
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM cetak_job WHERE klien_id=? AND status='antri' AND dibuat_at>?", kid, batasAktif()).Scan(&antri); err != nil {
 		return nil, err
 	}
 	if antri > 0 {
