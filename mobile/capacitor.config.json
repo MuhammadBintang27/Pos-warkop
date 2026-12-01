@@ -5,5 +5,8 @@
   "server": {
     "androidScheme": "https",
     "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true
   }
 }

@@ -2,8 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useCari } from '@/composables/useCari'
 import { useRouter } from 'vue-router'
-import { get, post, put } from '@/api/http'
+import { useConfirm } from 'primevue/useconfirm'
+import { errMsg, get, post, put } from '@/api/http'
 import { useRun } from '@/composables/useRun'
+import { konfirmasi } from '@/utils/confirm'
 
 const LANGGANAN = {
   belum: { label: 'Belum Ada', severity: 'secondary' },
@@ -114,6 +116,32 @@ async function reset(k) {
   }
 }
 
+// Klien yang memakai PC kasir kembali ke mode online. Server menolak (409) bila PC kasir belum habis terkirim;
+// superadmin lalu boleh memaksa, dan transaksi yang tertinggal di PC hilang.
+const confirm = useConfirm()
+const keOnline = (k, paksa) => post(`/admin/klien/${k.id}/mode-online`, { paksa })
+function modeOnline(k) {
+  konfirmasi(confirm, {
+    header: `Kembalikan ${k.nama} ke mode online?`,
+    message: 'Minta kasir berhenti bertransaksi di PC kasir dulu. Setelah ini PC kasir terkunci, dan semua perangkat kembali memakai aplikasi online.',
+    label: 'Kembali online',
+    accept: async () => {
+      try {
+        await keOnline(k, false)
+      } catch (e) {
+        if (e.response?.status !== 409) return run(() => Promise.reject(e))
+        return konfirmasi(confirm, {
+          header: 'Paksa kembali online?',
+          message: `${errMsg(e)} Transaksi yang belum terkirim dari PC kasir akan hilang. Sebaiknya nyalakan PC kasir dengan internet lalu coba lagi.`,
+          label: 'Paksa',
+          accept: () => run(() => keOnline(k, true), 'Kembali ke mode online').then((ok) => ok && run(muat)),
+        })
+      }
+      await run(muat, 'Kembali ke mode online')
+    },
+  })
+}
+
 function bukaMenu(e, k) {
   menuItems.value = [
     k.aktif
@@ -124,6 +152,7 @@ function bukaMenu(e, k) {
     { separator: true },
     { label: 'Pengguna', icon: 'pi pi-users', command: () => router.push({ path: '/admin/pengguna', query: { klien: k.id } }) },
     { label: 'Reset password owner', icon: 'pi pi-key', command: () => reset(k) },
+    ...(k.modeLokal ? [{ label: 'Kembali ke mode online', icon: 'pi pi-cloud', class: 'bahaya', command: () => modeOnline(k) }] : []),
   ]
   menu.value.toggle(e)
 }
@@ -162,6 +191,15 @@ const { cari: cariKlien, hasil: klienTampil } = useCari(list, 'nama', 'kode', 'i
         <Column header="Berakhir"><template #body="{ data }">{{ tgl(data.langgananSampai) }}</template></Column>
         <Column header="Akses">
           <template #body="{ data }"><Tag :value="data.aktif ? 'Aktif' : 'Nonaktif'" :severity="data.aktif ? 'success' : 'danger'" /></template>
+        </Column>
+        <Column header="Server">
+          <template #body="{ data }">
+            <Tag :value="data.modeLokal ? 'PC kasir' : 'Online'" :severity="data.modeLokal ? 'info' : 'secondary'" />
+            <div v-if="data.modeLokal" class="kode">
+              {{ data.sinkronAt ? `sinkron ${new Date(data.sinkronAt).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'belum sinkron' }}
+              <template v-if="data.sinkronSisa"> · {{ data.sinkronSisa }} tertunda</template>
+            </div>
+          </template>
         </Column>
         <Column header="Aksi">
           <template #body="{ data }">

@@ -8,6 +8,7 @@ func TestBolehTenant(t *testing.T) {
 		"/api/tenant-saya/item/5/siap":    true,
 		"/api/tenant-saya/laporan/harian": true,
 		"/api/events":                     true,
+		"/api/lokal/alamat":               true,
 		"/api/pesanan":                    false,
 		"/api/pesanan/1/kirim":            false,
 		"/api/riwayat":                    false,

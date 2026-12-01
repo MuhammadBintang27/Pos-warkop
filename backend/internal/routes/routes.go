@@ -191,6 +191,7 @@ func RegisterAdminRoutes(r fiber.Router, h *controllers.KlienController) {
 	r.Post("/admin/klien/:id/akses", authed, super, h.SetAktif)
 	r.Post("/admin/klien/:id/langganan", authed, super, h.Perpanjang)
 	r.Post("/admin/klien/:id/reset-owner", authed, super, h.ResetOwner)
+	r.Post("/admin/klien/:id/mode-online", authed, super, h.ModeOnline)
 	r.Get("/admin/klien/:id/users", authed, super, h.ListUsers)
 	r.Post("/admin/klien/:id/users", authed, super, h.CreateUser)
 	r.Put("/admin/klien/:id/users/:uid", authed, super, h.UpdateUser)
@@ -203,6 +204,21 @@ func RegisterPerangkatRoutes(r fiber.Router, h *controllers.PerangkatController)
 
 func RegisterEventRoutes(r fiber.Router, h *controllers.EventController) {
 	r.Get("/events", authed, h.Stream)
+}
+
+// RegisterSinkronRoutes: rute cloud untuk server lokal di PC kasir.
+func RegisterSinkronRoutes(r fiber.Router, h *controllers.SinkronController, loginLimiter, sinkron fiber.Handler) {
+	r.Post("/sinkron/daftar", loginLimiter, h.Daftar)
+	r.Get("/sinkron/salin", sinkron, h.Salin)
+	r.Get("/sinkron/master", sinkron, h.Master)
+	r.Post("/sinkron/dorong", sinkron, h.Dorong)
+	r.Get("/lokal/alamat", authed, h.Alamat) // tablet bertanya alamat PC kasir setelah login ke cloud
+}
+
+// RegisterLokalRoutes: rute server lokal untuk halaman pembuka aplikasi desktop (sebelum ada yang login).
+func RegisterLokalRoutes(r fiber.Router, h *controllers.SinkronController, loginLimiter fiber.Handler) {
+	r.Get("/lokal/status", h.Status)
+	r.Post("/lokal/daftar", loginLimiter, h.DaftarLokal)
 }
 
 func RegisterAuditRoutes(r fiber.Router, h *controllers.AuditController) {

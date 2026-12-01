@@ -83,6 +83,21 @@ func (h *KlienController) SetAktif(c *fiber.Ctx) error {
 	return utils.SendSuccess(c, fiber.StatusOK, "Status klien diperbarui")
 }
 
+func (h *KlienController) ModeOnline(c *fiber.Ctx) error {
+	id, err := utils.ParamID(c, "id")
+	if err != nil {
+		return handleErr(c, err, "")
+	}
+	var req dto.KlienModeOnlineRequest
+	if err := middleware.ParseAndValidate(c, &req); err != nil {
+		return err
+	}
+	if err := h.svc.ModeOnline(id, req.Paksa); err != nil {
+		return handleErr(c, err, "ModeOnline error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Klien kembali ke mode online")
+}
+
 func (h *KlienController) ResetOwner(c *fiber.Ctx) error {
 	id, err := utils.ParamID(c, "id")
 	if err != nil {

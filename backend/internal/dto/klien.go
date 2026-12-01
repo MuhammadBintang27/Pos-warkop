@@ -36,6 +36,13 @@ type KlienResponse struct {
 	Pengguna        int        `json:"pengguna"`
 	Transaksi       int        `json:"transaksi"`
 	TerakhirAt      *time.Time `json:"terakhirAt"`
+	ModeLokal       bool       `json:"modeLokal"`   // transaksi dicatat di PC kasir
+	SinkronAt       *time.Time `json:"sinkronAt"`   // sinkron terakhir dari PC kasir
+	SinkronSisa     int        `json:"sinkronSisa"` // perubahan PC kasir yang belum terkirim saat itu
+}
+
+type KlienModeOnlineRequest struct {
+	Paksa bool `json:"paksa"` // tetap kembali online walau PC kasir belum habis terkirim
 }
 
 // KlienKredensial: akun owner yang baru dibuat atau direset. Password kosong bila owner memilihnya sendiri.

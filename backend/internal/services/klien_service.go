@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -63,19 +64,31 @@ func hashPassword(pw string) (string, error) {
 	return string(h), err
 }
 
-// MuatAkses memuat klien yang aksesnya dimatikan ke memori, dipanggil sekali saat server mulai.
+// tenggangLokal: server lokal tetap jalan sekian hari setelah langganan habis, karena bisa lama tidak tersambung ke cloud.
+const tenggangLokal = 7
+
+// MuatAkses memuat akses klien dan klien yang memakai server lokal ke memori. Dipanggil saat server mulai; server lokal
+// memanggilnya lagi setiap selesai menarik data master dan setiap hari.
+// Langganan hanya dicek di server lokal: tanpa internet, PC kasir tidak bisa ditutup aksesnya oleh superadmin.
+// shortcut: jam PC kasir yang dimundurkan melewati cek ini; cukup selama pelanggan tidak sengaja curang.
 func (s *KlienService) MuatAkses() error {
-	rows, err := s.db.Query("SELECT id FROM klien WHERE aktif=0")
+	lokal := config.Get().IsLokal()
+	rows, err := s.db.Query("SELECT id,aktif,langganan_sampai,mode_lokal FROM klien")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	batas := time.Now().AddDate(0, 0, -tenggangLokal)
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var aktif, modeLokal bool
+		var sampai *time.Time
+		if err := rows.Scan(&id, &aktif, &sampai, &modeLokal); err != nil {
 			return err
 		}
-		utils.SetKlienAktif(id, false)
+		habis := lokal && sampai != nil && statusLangganan(sampai, batas) == langgananBerakhir
+		utils.SetKlienAktif(id, aktif && !habis)
+		utils.SetModeLokal(id, modeLokal)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -171,7 +184,8 @@ func (s *KlienService) List() ([]dto.KlienResponse, error) {
 	rows, err := s.db.Query(`SELECT k.id,k.kode,k.nama,k.alamat,k.aktif,k.langganan_sampai,
 		(SELECT COUNT(*) FROM users u WHERE u.klien_id=k.id AND u.aktif=1),
 		(SELECT COUNT(*) FROM pesanan p WHERE p.klien_id=k.id AND p.status='lunas'),
-		(SELECT MAX(p.lunas_at) FROM pesanan p WHERE p.klien_id=k.id)
+		(SELECT MAX(p.lunas_at) FROM pesanan p WHERE p.klien_id=k.id),
+		k.mode_lokal,k.sinkron_at,k.sinkron_sisa
 		FROM klien k ORDER BY k.id`)
 	if err != nil {
 		return nil, err
@@ -181,7 +195,8 @@ func (s *KlienService) List() ([]dto.KlienResponse, error) {
 	now := time.Now()
 	for rows.Next() {
 		var k dto.KlienResponse
-		if err := rows.Scan(&k.ID, &k.Kode, &k.Nama, &k.Alamat, &k.Aktif, &k.LanggananSampai, &k.Pengguna, &k.Transaksi, &k.TerakhirAt); err != nil {
+		if err := rows.Scan(&k.ID, &k.Kode, &k.Nama, &k.Alamat, &k.Aktif, &k.LanggananSampai, &k.Pengguna, &k.Transaksi, &k.TerakhirAt,
+			&k.ModeLokal, &k.SinkronAt, &k.SinkronSisa); err != nil {
 			return nil, err
 		}
 		k.Langganan = statusLangganan(k.LanggananSampai, now)
@@ -195,6 +210,43 @@ func (s *KlienService) Edit(id int64, req dto.KlienEditRequest) error {
 		return err
 	}
 	return s.Pastikan(id)
+}
+
+// batasSinkron: PC kasir dianggap masih tersambung bila sinkron terakhirnya belum selama ini.
+const batasSinkron = 2 * time.Minute
+
+// ModeOnline mengembalikan klien ke mode online: cloud menerima transaksi lagi dan token PC kasir dicabut, sehingga PC itu
+// mengunci diri pada sinkron berikutnya. Tanpa paksa hanya boleh bila PC kasir baru saja sinkron tanpa sisa, supaya tidak
+// ada transaksi yang tertinggal di PC.
+func (s *KlienService) ModeOnline(id int64, paksa bool) error {
+	var lokal bool
+	var at *time.Time
+	var sisa int
+	err := s.db.QueryRow("SELECT mode_lokal,sinkron_at,sinkron_sisa FROM klien WHERE id=?", id).Scan(&lokal, &at, &sisa)
+	if err == sql.ErrNoRows {
+		return types.NotFound("Klien")
+	}
+	if err != nil {
+		return err
+	}
+	if !lokal {
+		return types.BadRequest("Klien ini sudah memakai mode online")
+	}
+	if !paksa {
+		switch {
+		case at == nil:
+			return types.NewHTTPError(http.StatusConflict, "PC kasir belum pernah sinkron.")
+		case sisa > 0:
+			return types.NewHTTPError(http.StatusConflict, fmt.Sprintf("PC kasir masih punya %d perubahan yang belum terkirim.", sisa))
+		case time.Since(*at) > batasSinkron:
+			return types.NewHTTPError(http.StatusConflict, fmt.Sprintf("PC kasir terakhir sinkron %s.", at.Format("02 Jan 15:04")))
+		}
+	}
+	if _, err := s.db.Exec("UPDATE klien SET mode_lokal=0, sinkron_token=NULL WHERE id=?", id); err != nil {
+		return err
+	}
+	utils.SetModeLokal(id, false)
+	return nil
 }
 
 // SetAktif mematikan atau membuka akses klien: pengguna yang sedang login pun langsung ditolak. Datanya tetap utuh.

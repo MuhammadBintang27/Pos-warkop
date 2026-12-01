@@ -28,7 +28,8 @@ APK harus selalu ditandatangani dengan kunci yang sama, karena Android menolak u
 ## Catatan
 
 - Alamat server tertanam di `www/index.html` (`SERVER`). Pindah domain berarti build ulang APK.
-- `android:usesCleartextTraffic="true"` di `AndroidManifest.xml` mengizinkan alamat `http://` untuk uji jaringan lokal. **Cabut sebelum produksi** dan pakai HTTPS.
+- `android:usesCleartextTraffic="true"` di `AndroidManifest.xml` dan `allowMixedContent` di `capacitor.config.json` **wajib tetap ada**: server kasir di PC warkop hanya bisa diakses lewat `http://ip:8080`.
+- Server kasir lokal: halaman awal menyimpan alamat PC kasir (dikirim halaman cloud lewat `?lokal=` saat **Pindah ke PC kasir** ditekan) dan mencobanya dulu setiap aplikasi dibuka. Tidak terjangkau dalam 2,5 detik berarti membuka server online.
 - `www/capacitor-core.js` dan `www/capacitor-push.js` adalah salinan `dist` dari `@capacitor/core` dan `@capacitor/push-notifications`, karena halaman awal tidak memakai bundler. Salin ulang setelah menaikkan versi Capacitor.
 - Suara notifikasi: `suara/pesanan.wav` (chime buatan sendiri), disalin ke `android/app/src/main/res/raw/` oleh `npm run sync` dan dipakai channel `pesanan_v2`. Mengganti suara berarti harus memakai id channel baru di `www/index.html` dan `backend/internal/services/push.go`, karena Android mengunci suara channel.
 - Push notifikasi butuh `android/app/google-services.json` dari Firebase (project `pos-warkop-5b964`, package `id.warkop.pos`).

@@ -72,5 +72,5 @@ func CurrentUser(c *fiber.Ctx) *utils.JWTPayload {
 }
 
 func bolehTenant(path string) bool {
-	return path == "/api/events" || strings.HasPrefix(path, "/api/tenant-saya/")
+	return path == "/api/events" || path == "/api/lokal/alamat" || strings.HasPrefix(path, "/api/tenant-saya/")
 }

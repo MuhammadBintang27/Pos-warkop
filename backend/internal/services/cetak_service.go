@@ -3,6 +3,7 @@ package services
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"warkop/internal/config"
 	"warkop/internal/dto"
 	"warkop/internal/types"
 	"warkop/internal/utils"
@@ -314,6 +316,10 @@ func (s *CetakService) VerifyToken(token string) (int64, bool) {
 		return 0, false
 	}
 	var kid int64
+	// server lokal: stasiun di PC yang sama memakai token dari aplikasi desktop; DB lokal hanya berisi satu klien
+	if lokal := config.Get().StasiunToken; lokal != "" && subtle.ConstantTimeCompare([]byte(token), []byte(lokal)) == 1 {
+		return kid, s.db.QueryRow("SELECT id FROM klien ORDER BY id LIMIT 1").Scan(&kid) == nil
+	}
 	if s.db.QueryRow("SELECT klien_id FROM pengaturan WHERE kunci=? AND nilai=?", kunciTokenStasiun, hashToken(token)).Scan(&kid) != nil {
 		return 0, false
 	}

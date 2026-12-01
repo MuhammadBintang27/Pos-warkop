@@ -13,6 +13,7 @@ import { load, save } from '@/utils/storage'
 import { useConfirm } from 'primevue/useconfirm'
 import { aksiTerkait, cetakTunda, cetakUlang, cobaLagi, lewati, offline, tutupGagalCetak, tutupTunda } from '@/api/offline'
 import { konfirmasi } from '@/utils/confirm'
+import { get } from '@/api/http'
 
 const NAV = [
   { label: 'Klien', icon: 'pi pi-building', to: '/admin', roles: ['superadmin'] },
@@ -172,6 +173,25 @@ function bukaBelumTercetak(msg) {
 const hp = window.StasiunAndroid
 const versiApk = hp?.versiNama ? hp.versiNama() : hp?.versi ? `build ${hp.versi()}` : ''
 
+// Server lokal (PC kasir): status sinkron ke cloud. Di cloud: alamat PC kasir bila transaksi usaha ini dicatat di sana.
+const lokal = ref(null)
+const alamatLokal = ref('')
+let timerLokal
+const muatLokal = () => get('/lokal/status').then((s) => (lokal.value = s))
+function cekLokal() {
+  muatLokal()
+    .then(() => (timerLokal = setInterval(() => muatLokal().catch(() => {}), 30000)))
+    .catch(() => {
+      if (auth.role !== 'superadmin') get('/lokal/alamat').then((r) => (alamatLokal.value = r.alamat)).catch(() => {})
+    })
+}
+// APK 1.5 (versionCode 6) ke atas: halaman pembuka di HP menyimpan alamatnya, supaya berikutnya langsung ke PC kasir.
+// APK lama dan browser (iPad, laptop) langsung dibuka ke PC kasir tanpa disimpan.
+const APK_LOKAL = 6
+const pindahLokal = () =>
+  (location.href =
+    Number(hp?.versi?.() ?? 0) >= APK_LOKAL ? `https://localhost/?lokal=${encodeURIComponent(alamatLokal.value)}` : alamatLokal.value)
+
 watch(() => route.path, () => (drawer.value = false))
 
 // Tarik ke bawah dari atas halaman untuk memuat ulang: halaman digulir di .content, jadi WebView tidak punya bawaannya.
@@ -205,10 +225,12 @@ onMounted(() => {
   }
   window.addEventListener('online', setOnline)
   window.addEventListener('offline', setOnline)
+  cekLokal()
 })
 onBeforeUnmount(() => {
   offCetak?.()
   clearInterval(timerCetak)
+  clearInterval(timerLokal)
   window.removeEventListener('online', setOnline)
   window.removeEventListener('offline', setOnline)
 })
@@ -297,6 +319,19 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
+      <div v-if="alamatLokal" class="offline-bar" role="status">
+        <div class="baris">
+          <i class="pi pi-desktop" />
+          <span>Transaksi usaha ini dicatat di PC kasir ({{ alamatLokal }}). Buka dari perangkat yang tersambung ke WiFi warkop.</span>
+          <Button label="Pindah ke PC kasir" size="small" @click="pindahLokal" />
+        </div>
+      </div>
+      <div v-if="lokal?.terdaftar && lokal.galat && lokal.antrean" class="offline-bar" role="status">
+        <div class="baris">
+          <i class="pi pi-cloud-upload" />
+          <span>{{ lokal.antrean }} perubahan belum terkirim ke server online. Data aman di PC kasir dan dikirim otomatis saat internet kembali.</span>
+        </div>
+      </div>
       <div v-if="offline.lokal || offline.galat || offline.antrean.length || offline.gagalCetak.length || offline.tundaCetak.length" class="offline-bar" role="status">
         <div v-if="offline.lokal && !offline.antrean.length" class="baris">
           <i class="pi pi-wifi" />

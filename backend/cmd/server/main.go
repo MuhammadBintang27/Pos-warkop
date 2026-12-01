@@ -5,6 +5,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // PC kasir Windows tanpa Go tidak punya data zona waktu; tanpa ini LoadLocation(TZ_NAME) gagal
 
 	"warkop/internal/app"
 	"warkop/internal/config"

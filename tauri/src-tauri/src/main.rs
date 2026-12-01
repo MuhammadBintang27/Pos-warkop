@@ -20,11 +20,15 @@ use tauri::{
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
+mod server;
+use server::{Rahasia, Server, StatusServer};
+
 const JEDA_POLL: Duration = Duration::from_secs(2);
 const JEDA_ULANG: Duration = Duration::from_secs(15);
 const BATAS_LOG: usize = 30;
-// Alamat server tertanam di aplikasi; pindah domain berarti build ulang installer.
-const SERVER: &str = "https://psdpos.paripurnasentosadigital.id";
+// Cloud tertanam di aplikasi (pindah domain berarti build ulang installer). PC kasir sendiri menjadi server lokal:
+// jendela kasir dan stasiun cetak memakai server di PC ini, cloud hanya untuk sinkron.
+const CLOUD: &str = "https://psdpos.paripurnasentosadigital.id";
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct Config {
@@ -34,6 +38,10 @@ struct Config {
     token: String,
     #[serde(default)]
     aktif: bool,
+    #[serde(default)]
+    db_password: String,
+    #[serde(default)]
+    jwt_secret: String,
 }
 
 #[derive(Serialize, Default, Clone)]
@@ -48,6 +56,9 @@ struct Bersama {
     config: Mutex<Config>,
     status: Mutex<Status>,
     berkas: PathBuf,
+    server: Server,
+    data: PathBuf,
+    res: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -257,22 +268,12 @@ fn jalankan_stasiun(sh: Bagi) {
 #[tauri::command]
 async fn ambil_config(sh: State<'_, Bagi>) -> Result<serde_json::Value, String> {
     let c = sh.config.lock().unwrap();
-    Ok(serde_json::json!({ "server": c.server, "aktif": c.aktif, "adaToken": !c.token.is_empty() }))
+    Ok(serde_json::json!({ "server": c.server, "data": sh.data.display().to_string() }))
 }
 
 #[tauri::command]
-async fn simpan_stasiun(app: AppHandle, sh: State<'_, Bagi>, aktif: bool, token: String) -> Result<(), String> {
-    {
-        let mut c = sh.config.lock().unwrap();
-        c.aktif = aktif;
-        if !token.is_empty() {
-            c.token = token;
-        }
-    }
-    sh.simpan();
-    // stasiun harus menyala sendiri saat PC dihidupkan
-    let _ = if aktif { app.autolaunch().enable() } else { app.autolaunch().disable() };
-    Ok(())
+async fn status_server(sh: State<'_, Bagi>) -> Result<StatusServer, String> {
+    Ok(sh.server.status.lock().unwrap().clone())
 }
 
 #[tauri::command]
@@ -297,15 +298,16 @@ fn buka_stasiun(app: &AppHandle) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, "stasiun", WebviewUrl::App("stasiun.html".into()))
-        .title("Stasiun cetak")
-        .inner_size(560.0, 640.0)
+        .title("Server & stasiun cetak")
+        .inner_size(560.0, 680.0)
         .build();
 }
 
 fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
     let buka = MenuItem::with_id(app, "buka", "Buka PSD POS", true, None::<&str>)?;
-    let stasiun = MenuItem::with_id(app, "stasiun", "Stasiun cetak…", true, None::<&str>)?;
-    let keluar = MenuItem::with_id(app, "keluar", "Keluar", true, None::<&str>)?;
+    let stasiun = MenuItem::with_id(app, "stasiun", "Server & stasiun cetak…", true, None::<&str>)?;
+    // tablet ikut berhenti bertransaksi, jadi tulisannya dibuat jelas
+    let keluar = MenuItem::with_id(app, "keluar", "Matikan server kasir & keluar", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&buka, &stasiun, &keluar])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
@@ -314,7 +316,11 @@ fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "buka" => tampilkan_utama(app),
             "stasiun" => buka_stasiun(app),
-            "keluar" => app.exit(0),
+            "keluar" => {
+                let sh = app.state::<Bagi>().inner().clone();
+                sh.server.matikan(&sh.data, &sh.res);
+                app.exit(0)
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -326,11 +332,18 @@ fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+// 32 byte acak sebagai 64 huruf hex: password database, secret JWT, token stasiun
+fn acak() -> String {
+    let mut b = [0u8; 32];
+    getrandom::getrandom(&mut b).expect("sumber acak Windows tidak tersedia");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| tampilkan_utama(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--sembunyi"])))
-        .invoke_handler(tauri::generate_handler![ambil_config, simpan_stasiun, status_stasiun])
+        .invoke_handler(tauri::generate_handler![ambil_config, status_server, status_stasiun])
         .on_window_event(|window, event| {
             // menutup jendela utama hanya menyembunyikannya, supaya stasiun cetak tetap hidup di tray
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -348,13 +361,34 @@ fn main() {
                 .ok()
                 .and_then(|t| serde_json::from_str(&t).ok())
                 .unwrap_or_default();
-            config.server = SERVER.into(); // menimpa alamat lama yang mungkin tersimpan di config.json
+            config.server = format!("http://127.0.0.1:{}", server::PORT); // menimpa alamat cloud lama di config.json
+            config.aktif = true; // stasiun cetak selalu menyala bersama server lokal
+            // rahasia dibuat sekali per PC; token stasiun lama (dari cloud) diganti karena stasiun kini memakai server lokal
+            for (nilai, baru) in [(&mut config.db_password, false), (&mut config.jwt_secret, false), (&mut config.token, true)] {
+                if nilai.is_empty() || (baru && nilai.len() != 64) {
+                    *nilai = acak();
+                }
+            }
+            let rahasia = Rahasia {
+                db_password: config.db_password.clone(),
+                jwt_secret: config.jwt_secret.clone(),
+                stasiun_token: config.token.clone(),
+                cloud: CLOUD.into(),
+            };
             let sh: Bagi = Arc::new(Bersama {
                 config: Mutex::new(config),
                 status: Mutex::new(Status { pesan: "Mati".into(), ..Default::default() }),
                 berkas,
+                server: Server::default(),
+                data: app.path().app_data_dir()?,
+                res: app.path().resource_dir()?,
             });
+            sh.simpan();
             app.manage(sh.clone());
+            // server kasir harus hidup sendiri saat PC dinyalakan, walau jendela belum dibuka
+            let _ = app.autolaunch().enable();
+            let srv = sh.clone();
+            thread::spawn(move || srv.server.jalankan(&srv.res, &srv.data, &rahasia));
 
             let sembunyi = std::env::args().any(|a| a == "--sembunyi");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

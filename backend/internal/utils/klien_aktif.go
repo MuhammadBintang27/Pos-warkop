@@ -22,6 +22,22 @@ func KlienAktif(id int64) bool {
 	return !mati
 }
 
+// modeLokal: klien yang transaksinya dicatat server lokal di PC kasir; cloud menolak transaksi langsung dari mereka.
+var modeLokal sync.Map
+
+func SetModeLokal(id int64, lokal bool) {
+	if lokal {
+		modeLokal.Store(id, struct{}{})
+		return
+	}
+	modeLokal.Delete(id)
+}
+
+func ModeLokal(id int64) bool {
+	_, ok := modeLokal.Load(id)
+	return ok
+}
+
 // tokenSejak: user id -> waktu; token yang terbit sebelum waktu itu sudah dicabut. Dimuat dari users.token_sejak saat mulai.
 var tokenSejak sync.Map
 

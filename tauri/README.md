@@ -1,33 +1,46 @@
 # Aplikasi desktop PSD POS (Tauri)
 
-Satu program Windows kecil yang berisi:
+PC kasir menjadi **server lokal** warkop. Satu program Windows berisi:
 
-- **Aplikasi kasir**: jendela yang membuka alamat server POS (tampilan tetap dari server, jadi update frontend tidak perlu membuild ulang program ini).
-- **Stasiun cetak**: berjalan di latar belakang (system tray). Mengambil tiket dari server tiap 2 detik dan mengirimnya ke printer thermal lewat jaringan (port 9100). Menutup jendela hanya menyembunyikannya, dan program menyala otomatis saat Windows dihidupkan setelah stasiun diaktifkan.
+- **Server kasir**: MariaDB (127.0.0.1:3307) dan backend Go (port 8080) dinyalakan otomatis di latar belakang. Transaksi dicatat di PC ini, jadi kasir dan tablet tetap jalan walau internet mati.
+- **Sinkron**: begitu ada internet, transaksi dikirim ke server online (cloud) dan perubahan menu/harga ditarik dari sana (`backend/internal/services/sinkron_lokal.go`). Gagal di tengah jalan aman: dikirim ulang nanti tanpa dobel.
+- **Stasiun cetak**: mengambil tiket dari server lokal tiap 2 detik dan mengirimnya ke printer thermal (port 9100).
+
+Menutup jendela hanya menyembunyikannya. Program menyala otomatis saat Windows dihidupkan. Menu tray **Matikan server kasir & keluar** menghentikan semuanya (tablet ikut berhenti).
 
 ## Syarat build (sekali saja)
 
-- Node.js
+- Node.js, Go
 - Rust (`rustup`, toolchain `stable-x86_64-pc-windows-msvc`)
-- Visual Studio Build Tools dengan komponen **MSVC C++** dan **Windows SDK**
-- WebView2 (sudah ada di Windows 10/11 terbaru)
+- Visual Studio Build Tools dengan workload **Desktop development with C++** (MSVC + Windows SDK)
+- **MariaDB 11.4 LTS versi ZIP** (Windows x86_64) diekstrak ke `D:\Dev\mariadb-11.4`. Tidak perlu di-install.
 
 ## Build
+
+Selalu dari **PowerShell**, bukan Git Bash (`link` milik Git Bash menimpa `link.exe` MSVC).
 
 ```
 cd tauri
 npm install
-npx tauri icon ikon.png      # sekali, membuat folder src-tauri/icons
-npx tauri build              # hasil: src-tauri/target/release/bundle/nsis/*.exe
+npm run build        # siapkan.ps1 (frontend + warkop.exe + MariaDB ke src-tauri/sumber) lalu tauri build
 ```
 
-Percobaan jalan tanpa installer: `npx tauri dev`.
+Hasil: `src-tauri/target/release/bundle/nsis/*.exe`. MariaDB di folder lain: `.\siapkan.ps1 -MariaDB <folder>` lalu `npx tauri build`.
+Percobaan tanpa installer: jalankan `npm run siapkan` sekali, lalu `npx tauri dev`.
+
+Installer meminta izin admin sekali, karena memasang aturan firewall supaya tablet di WiFi yang sama bisa membuka `warkop.exe` (`src-tauri/installer.nsh`).
 
 ## Pemakaian
 
-1. Pasang installer dan buka **PSD POS**. Alamat server sudah tertanam (`SERVER` di `src-tauri/src/main.rs`); pindah domain berarti build ulang.
-2. Di web: Master Data › Printer, tambah printer lalu **Buat token stasiun**.
-3. Klik kanan ikon PSD POS di system tray › **Stasiun cetak…**, tempel token, centang aktifkan, Simpan.
-4. Di web: Master Data › Tenant, pilih printer untuk tiap tenant, lalu **Tes cetak** di Master Data › Printer.
+1. Pasang installer lalu buka **PSD POS**. Pertama kali, masuk dengan akun **owner** (butuh internet): seluruh data usaha disalin ke PC ini. Sejak itu transaksi usaha ini hanya diterima lewat PC kasir; di server online, owner tetap mengubah menu, harga, tenant, meja, printer, pengguna, dan pengaturan.
+2. Tablet di WiFi yang sama: klik kanan ikon tray › **Server & stasiun cetak…** untuk melihat alamatnya (`http://192.168.x.x:8080`). Di APK cukup login sekali ke server online lalu tekan **Pindah ke PC kasir**; berikutnya APK langsung membuka PC kasir.
+3. Atur IP tetap untuk PC kasir di router (DHCP reservation). Kalau IP-nya berubah saat internet mati, tablet tidak bisa menemukannya sampai ada internet lagi.
 
-Pengaturan stasiun (token dan status aktif) disimpan di `%APPDATA%\id.warkop.pos\config.json`.
+## Data
+
+Semua di `%APPDATA%\id.warkop.pos\` dan tidak terhapus saat update atau uninstall:
+
+- `config.json`: password database, secret login, token stasiun (dibuat otomatis). **Jangan dihapus**, tanpa password ini database tidak bisa dibuka.
+- `db\`: database MariaDB. `uploads\`: logo. `log\server.log`, `log\db.log`: catatan bila ada masalah.
+
+Pindah PC atau daftar ulang: hapus folder `db\` (data yang belum terkirim ke cloud ikut hilang, pastikan status sinkron lancar dulu), lalu buka aplikasi dan masuk lagi dengan akun owner.

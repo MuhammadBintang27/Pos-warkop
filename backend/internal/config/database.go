@@ -3,7 +3,9 @@ package config
 import (
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -32,7 +34,14 @@ func ConnectDB() error {
 	}
 	db.SetMaxOpenConns(20)
 	db.SetConnMaxLifetime(5 * time.Minute)
-	if err := db.Ping(); err != nil {
+	err = db.Ping()
+	var me *mysql.MySQLError
+	if errors.As(err, &me) && me.Number == 1049 { // database belum ada: server lokal di PC kasir yang baru dipasang
+		if err = buatDatabase(*dsn); err == nil {
+			err = db.Ping()
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("gagal ping mysql: %w", err)
 	}
 
@@ -51,8 +60,26 @@ func ConnectDB() error {
 	if err := tambahKolom(db); err != nil {
 		return fmt.Errorf("migrasi gagal: %w", err)
 	}
+	if c.IsLokal() {
+		if err := pasangSkemaLokal(mdb, db); err != nil {
+			return fmt.Errorf("skema lokal gagal: %w", err)
+		}
+	}
 
 	DB = db
 	log.Info().Str("database", dsn.DBName).Msg("MySQL connection established")
 	return nil
+}
+
+// buatDatabase hanya dipanggil bila databasenya belum ada; user DB cloud mungkin tidak punya hak CREATE.
+func buatDatabase(dsn mysql.Config) error {
+	nama := dsn.DBName
+	dsn.DBName = ""
+	db, err := sql.Open("mysql", dsn.FormatDSN())
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.Exec("CREATE DATABASE `" + strings.ReplaceAll(nama, "`", "``") + "` CHARACTER SET utf8mb4")
+	return err
 }

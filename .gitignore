@@ -5,6 +5,7 @@ tmp/
 node_modules/
 frontend/dist/
 tauri/src-tauri/target/
+tauri/src-tauri/sumber/
 mobile/android/
 .vscode/
 .idea/

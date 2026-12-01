@@ -85,7 +85,32 @@
         location.replace(fcm ? `${origin}/?fcm=${encodeURIComponent(fcm)}` : origin)
       }
 
-      buka(SERVER)
+      // Server kasir di PC warkop (http://ip:port): dikirim halaman cloud lewat ?lokal= setelah login, disimpan di HP ini.
+      // Setiap dibuka, PC kasir dicoba dulu; tidak terjangkau (di luar WiFi warkop, PC mati) berarti ke cloud.
+      const KUNCI_LOKAL = 'pos:lokal'
+      const baru = new URLSearchParams(location.search).get('lokal')
+      if (baru !== null) {
+        if (/^http:\/\/[\d.]+:\d+$/.test(baru)) localStorage.setItem(KUNCI_LOKAL, baru)
+        else localStorage.removeItem(KUNCI_LOKAL)
+      }
+
+      async function terjangkau(url) {
+        const batal = new AbortController()
+        const jeda = setTimeout(() => batal.abort(), 2500)
+        try {
+          await fetch(`${url}/health`, { mode: 'no-cors', signal: batal.signal })
+          return true
+        } catch {
+          return false
+        } finally {
+          clearTimeout(jeda)
+        }
+      }
+
+      ;(async () => {
+        const lokal = localStorage.getItem(KUNCI_LOKAL)
+        buka(lokal && (await terjangkau(lokal)) ? lokal : SERVER)
+      })()
     </script>
   </body>
 </html>
