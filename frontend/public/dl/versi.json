@@ -1,5 +1,5 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "catatan": "Mode offline kasir: saat internet putus, pesanan, kirim ke dapur, bayar tunai, pindah meja, dan batal tetap jalan, dan tiket langsung dicetak dari HP ke printer."
+  "versionCode": 6,
+  "versionName": "1.5",
+  "catatan": "Server kasir lokal: aplikasi mengingat alamat PC kasir dan langsung membukanya, jadi tetap bisa dipakai walau internet mati."
 }
