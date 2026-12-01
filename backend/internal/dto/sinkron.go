@@ -1,6 +1,10 @@
 package dto
 
-import "time"
+import (
+	"time"
+
+	"warkop/internal/utils"
+)
 
 type SinkronToken struct {
 	Token string `json:"token"`
@@ -37,4 +41,23 @@ type StatusLokal struct {
 	Antrean   int        `json:"antrean"`   // perubahan yang belum terkirim ke cloud
 	Terakhir  *time.Time `json:"terakhir"`  // sinkron terakhir yang berhasil
 	Galat     string     `json:"galat"`
+	// hanya untuk halaman pemantauan di PC kasir (?lengkap=1)
+	Perangkat []utils.Perangkat `json:"perangkat,omitempty"`
+	Printer   []PrinterLokal    `json:"printer,omitempty"`
+	Riwayat   []RiwayatSinkron  `json:"riwayat,omitempty"`
+}
+
+type PrinterLokal struct {
+	Nama       string `json:"nama"`
+	Alamat     string `json:"alamat"`
+	Terjangkau bool   `json:"terjangkau"`
+	Antri      int    `json:"antri"` // tiket belum tercetak
+	Galat      string `json:"galat"` // galat terakhir tiket yang masih antre
+}
+
+type RiwayatSinkron struct {
+	Waktu time.Time `json:"waktu"`
+	Kirim int       `json:"kirim"` // perubahan terkirim ke cloud
+	Tarik bool      `json:"tarik"` // master baru ditarik dari cloud
+	Galat string    `json:"galat"`
 }

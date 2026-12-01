@@ -80,9 +80,13 @@
           .catch(() => selesai(''))
       })
 
-      async function buka(origin) {
+      // gagal: PC kasir tersimpan tapi tidak terjangkau, halaman cloud lalu menjelaskannya (lihat main.js)
+      async function buka(origin, gagal) {
         const fcm = await tokenPush
-        location.replace(fcm ? `${origin}/?fcm=${encodeURIComponent(fcm)}` : origin)
+        const q = new URLSearchParams()
+        if (fcm) q.set('fcm', fcm)
+        if (gagal) q.set('lokalGagal', '1')
+        location.replace(q.toString() ? `${origin}/?${q}` : origin)
       }
 
       // Server kasir di PC warkop (http://ip:port): dikirim halaman cloud lewat ?lokal= setelah login, disimpan di HP ini.
@@ -95,6 +99,11 @@
       }
 
       async function terjangkau(url) {
+        const hp = window.StasiunAndroid
+        if (hp?.terjangkau) { // fetch ke http://ip-lokal dari halaman ini diblokir WebView; socket native tidak
+          const u = new URL(url)
+          return hp.terjangkau(u.hostname, Number(u.port))
+        }
         const batal = new AbortController()
         const jeda = setTimeout(() => batal.abort(), 2500)
         try {
@@ -109,7 +118,8 @@
 
       ;(async () => {
         const lokal = localStorage.getItem(KUNCI_LOKAL)
-        buka(lokal && (await terjangkau(lokal)) ? lokal : SERVER)
+        if (lokal && (await terjangkau(lokal))) buka(lokal)
+        else buka(SERVER, !!lokal)
       })()
     </script>
   </body>

@@ -14,6 +14,15 @@
       .ok { color: #15803d; font-weight: 700; }
       .mati { color: #b91c1c; font-weight: 700; }
       pre { margin: 0; max-height: 200px; overflow: auto; font-size: 0.8rem; white-space: pre-wrap; }
+      .daftar { gap: 0; padding: 4px 12px; max-height: 220px; overflow: auto; }
+      .baris { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; }
+      .baris:last-child { border-bottom: 0; }
+      .baris .isi { flex: 1; min-width: 0; }
+      .baris small { display: block; }
+      .titik { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: center; background: #94a3b8; }
+      .titik.ok { background: #16a34a; }
+      .titik.mati { background: #dc2626; }
+      .kosong { color: #94a3b8; padding: 6px 0; font-size: 0.9rem; }
     </style>
   </head>
   <body>
@@ -25,6 +34,15 @@
         <span id="alamat" class="alamat">…</span>
         <small id="sinkron"></small>
       </div>
+
+      <h2>Perangkat tersambung</h2>
+      <div id="perangkat" class="status daftar"></div>
+
+      <h2>Printer</h2>
+      <div id="printer" class="status daftar"></div>
+
+      <h2>Riwayat sinkron</h2>
+      <div id="riwayat" class="status daftar"></div>
 
       <h2>Stasiun cetak</h2>
       <div class="status">
@@ -38,10 +56,62 @@
       const $ = (id) => document.getElementById(id)
       let server = ''
 
+      const jam = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      const lalu = (t) => {
+        const d = Math.round((Date.now() - new Date(t)) / 1000)
+        return d < 60 ? 'baru saja' : `${Math.round(d / 60)} menit lalu`
+      }
+
+      // isi: [{ ok: true|false|null, judul, ket }]; teks dipasang lewat textContent, bukan HTML
+      function tampilkan(id, isi, kosong) {
+        const el = $(id)
+        el.replaceChildren()
+        if (!isi.length) {
+          el.append(Object.assign(document.createElement('div'), { className: 'kosong', textContent: kosong }))
+          return
+        }
+        for (const x of isi) {
+          const baris = Object.assign(document.createElement('div'), { className: 'baris' })
+          const titik = Object.assign(document.createElement('span'), { className: `titik ${x.ok === true ? 'ok' : x.ok === false ? 'mati' : ''}` })
+          const teks = Object.assign(document.createElement('div'), { className: 'isi', textContent: x.judul })
+          teks.append(Object.assign(document.createElement('small'), { textContent: x.ket }))
+          baris.append(titik, teks)
+          el.append(baris)
+        }
+      }
+
       async function perbaruiServer() {
         try {
-          const r = await fetch(`${server}/api/lokal/status`)
+          const r = await fetch(`${server}/api/lokal/status?lengkap=1`)
           const s = (await r.json()).data
+          const ipSaya = s.alamat.replace(/^http:\/\//, '').replace(/:\d+$/, '')
+          tampilkan(
+            'perangkat',
+            (s.perangkat || []).map((p) => ({
+              ok: Date.now() - new Date(p.terakhir) < 90000, // tablet menanyakan status tiap 30 detik
+              judul: `${p.ip === '127.0.0.1' || p.ip === ipSaya ? 'PC ini' : p.ip}${p.nama ? ` · ${p.nama} (${p.role})` : ' · belum login'}`,
+              ket: `terakhir terlihat ${lalu(p.terakhir)}`,
+            })),
+            'Belum ada perangkat yang tersambung',
+          )
+          tampilkan(
+            'printer',
+            (s.printer || []).map((p) => ({
+              ok: p.terjangkau && !p.antri,
+              judul: `${p.nama} · ${p.alamat}`,
+              ket: [p.terjangkau ? 'terjangkau' : 'tidak terjangkau', p.antri ? `${p.antri} tiket antre` : '', p.galat].filter(Boolean).join(' · '),
+            })),
+            'Belum ada printer di Master Data › Printer',
+          )
+          tampilkan(
+            'riwayat',
+            (s.riwayat || []).map((x) => ({
+              ok: !x.galat,
+              judul: jam(x.waktu),
+              ket: x.galat || [x.kirim ? `${x.kirim} perubahan terkirim` : '', x.tarik ? 'menu/pengaturan baru ditarik' : ''].filter(Boolean).join(' · '),
+            })),
+            'Belum ada sinkron sejak aplikasi dibuka',
+          )
           $('alamat').textContent = s.alamat || 'Belum tersambung ke WiFi'
           $('sinkron').textContent = !s.terdaftar
             ? 'Belum tersambung ke akun online'
@@ -64,7 +134,8 @@
       invoke('ambil_config').then((c) => {
         server = c.server
         perbaruiServer()
-        setInterval(perbaruiServer, 5000)
+        // tiap pembaruan membuka koneksi ke setiap printer; jangan terlalu sering supaya tidak mengganggu tiket yang sedang dicetak
+        setInterval(perbaruiServer, 15000)
       })
       perbaruiStasiun()
       setInterval(perbaruiStasiun, 1500)

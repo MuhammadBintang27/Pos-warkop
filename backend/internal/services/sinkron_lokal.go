@@ -45,8 +45,11 @@ type SinkronLokal struct {
 	st          sync.Mutex
 	terakhir    *time.Time
 	galat       string
+	riwayat     []dto.RiwayatSinkron // terbaru dulu, untuk halaman pemantauan
 	aksesDimuat time.Time
 }
+
+const batasRiwayat = 30
 
 func NewSinkronLokal(db *sql.DB, hub *EventHub, klien *KlienService, cfg *config.Config) *SinkronLokal {
 	return &SinkronLokal{db: db, hub: hub, klien: klien, cloud: cfg.CloudURL, uploadDir: cfg.UploadDir, port: cfg.Port,
@@ -75,7 +78,8 @@ func (s *SinkronLokal) kredensial() (*kredensial, error) {
 	return &k, nil
 }
 
-func (s *SinkronLokal) Status() (*dto.StatusLokal, error) {
+// Status sinkron. lengkap: ditambah perangkat yang tersambung, printer, dan riwayat sinkron (halaman pemantauan PC kasir).
+func (s *SinkronLokal) Status(lengkap bool) (*dto.StatusLokal, error) {
 	out := &dto.StatusLokal{Alamat: s.alamat()}
 	if out.Alamat != "" {
 		out.Alamat = "http://" + out.Alamat
@@ -86,7 +90,56 @@ func (s *SinkronLokal) Status() (*dto.StatusLokal, error) {
 	}
 	s.st.Lock()
 	out.Terakhir, out.Galat = s.terakhir, s.galat
+	if lengkap {
+		out.Riwayat = append([]dto.RiwayatSinkron{}, s.riwayat...)
+	}
 	s.st.Unlock()
+	if !lengkap {
+		return out, nil
+	}
+	out.Perangkat = utils.DaftarPerangkat(10 * time.Minute)
+	var err error
+	out.Printer, err = s.printer()
+	return out, err
+}
+
+// printer: printer aktif beserta tiket yang masih antre. Terjangkau dicek dengan membuka koneksi lalu menutupnya
+// tanpa mengirim data, jadi printer tidak mencetak apa pun.
+func (s *SinkronLokal) printer() ([]dto.PrinterLokal, error) {
+	rows, err := s.db.Query(`SELECT p.nama,p.ip,p.port,
+		(SELECT COUNT(*) FROM cetak_job j WHERE j.printer_id=p.id AND j.status='antri'),
+		COALESCE((SELECT j.galat FROM cetak_job j WHERE j.printer_id=p.id AND j.status='antri' ORDER BY j.id DESC LIMIT 1),'')
+		FROM printer p WHERE p.aktif=1 ORDER BY p.nama`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []dto.PrinterLokal{}
+	for rows.Next() {
+		var p dto.PrinterLokal
+		var ip string
+		var port int
+		if err := rows.Scan(&p.Nama, &ip, &port, &p.Antri, &p.Galat); err != nil {
+			return nil, err
+		}
+		p.Alamat = net.JoinHostPort(ip, fmt.Sprint(port))
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Add(1)
+		go func(p *dto.PrinterLokal) {
+			defer wg.Done()
+			if c, err := net.DialTimeout("tcp", p.Alamat, time.Second); err == nil {
+				c.Close()
+				p.Terjangkau = true
+			}
+		}(&out[i])
+	}
+	wg.Wait()
 	return out, nil
 }
 
@@ -157,18 +210,19 @@ func (s *SinkronLokal) sekali() {
 	k, err := s.kredensial()
 	if k == nil { // belum didaftarkan ke cloud: server lokal tetap jalan sendiri
 		if err != nil {
-			s.catatHasil(err)
+			s.catatHasil(0, false, err)
 		}
 		return
 	}
-	err = s.dorong(k) // transaksi dulu: itu yang ditunggu laporan owner
+	kirim, err := s.dorong(k) // transaksi dulu: itu yang ditunggu laporan owner
+	tarik := false
 	if err == nil {
-		err = s.tarik(k)
+		tarik, err = s.tarik(k)
 	}
 	if he, ok := utils.AsHTTPError(err); ok && he.Status == http.StatusUnauthorized {
 		s.lepas()
 	}
-	s.catatHasil(err)
+	s.catatHasil(kirim, tarik, err)
 }
 
 // lepas mengunci PC ini setelah cloud mencabut tokennya (usaha dikembalikan ke mode online, atau PC lain didaftarkan).
@@ -183,23 +237,33 @@ func (s *SinkronLokal) lepas() {
 	}
 }
 
-func (s *SinkronLokal) catatHasil(err error) {
+// catatHasil menyimpan status dan riwayat. Riwayat hanya mencatat yang berarti: ada data berpindah, atau galat baru
+// (galat yang sama berulang tiap 15 detik selama internet mati cukup tercatat sekali).
+func (s *SinkronLokal) catatHasil(kirim int, tarik bool, err error) {
 	s.st.Lock()
 	defer s.st.Unlock()
-	if err != nil {
-		s.galat = err.Error()
-		return
-	}
 	now := time.Now()
-	s.terakhir, s.galat = &now, ""
+	r := dto.RiwayatSinkron{Waktu: now, Kirim: kirim, Tarik: tarik}
+	if err != nil {
+		r.Galat = err.Error()
+		s.galat = r.Galat
+	} else {
+		s.terakhir, s.galat = &now, ""
+	}
+	ulang := err != nil && len(s.riwayat) > 0 && s.riwayat[0].Galat == r.Galat
+	if (kirim > 0 || tarik || err != nil) && !ulang {
+		s.riwayat = append([]dto.RiwayatSinkron{r}, s.riwayat...)
+		s.riwayat = s.riwayat[:min(len(s.riwayat), batasRiwayat)]
+	}
 }
 
-// dorong mengirim isi outbox ke cloud sampai habis. Satu (tabel, id) cukup dikirim sekali dengan isi terbarunya.
-func (s *SinkronLokal) dorong(k *kredensial) error {
+// dorong mengirim isi outbox ke cloud sampai habis dan mengembalikan jumlah perubahan yang terkirim.
+// Satu (tabel, id) cukup dikirim sekali dengan isi terbarunya.
+func (s *SinkronLokal) dorong(k *kredensial) (terkirim int, err error) {
 	for {
 		rows, err := s.db.Query("SELECT id,tabel,baris_id,hapus FROM outbox ORDER BY id LIMIT ?", batasKirim)
 		if err != nil {
-			return err
+			return terkirim, err
 		}
 		var akhir int64
 		n := 0
@@ -210,7 +274,7 @@ func (s *SinkronLokal) dorong(k *kredensial) error {
 			var hapus bool
 			if err := rows.Scan(&akhir, &tabel, &id, &hapus); err != nil {
 				rows.Close()
-				return err
+				return terkirim, err
 			}
 			if ubah[tabel] == nil {
 				ubah[tabel] = map[int64]bool{}
@@ -220,31 +284,32 @@ func (s *SinkronLokal) dorong(k *kredensial) error {
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return err
+			return terkirim, err
 		}
 		var total int
 		if err := s.db.QueryRow("SELECT COUNT(*) FROM outbox").Scan(&total); err != nil {
-			return err
+			return terkirim, err
 		}
 		req := dto.SinkronDorong{Asal: k.asal, Alamat: s.alamat(), Batas: k.batas, Sisa: total - n}
 		for tabel, ids := range ubah {
 			d, err := s.isiTabel(tabel, ids)
 			if err != nil {
-				return err
+				return terkirim, err
 			}
 			req.Data = append(req.Data, d)
 		}
 		if err := s.panggil(http.MethodPost, "/api/sinkron/dorong", k.token, req, nil); err != nil {
-			return err
+			return terkirim, err
 		}
 		if n == 0 {
-			return nil
+			return terkirim, nil
 		}
 		if _, err := s.db.Exec("DELETE FROM outbox WHERE id<=?", akhir); err != nil {
-			return err
+			return terkirim, err
 		}
+		terkirim += n
 		if n < batasKirim {
-			return nil
+			return terkirim, nil
 		}
 	}
 }
@@ -289,30 +354,30 @@ func (s *SinkronLokal) isiTabel(tabel string, ids map[int64]bool) (dto.SinkronTa
 	return out, nil
 }
 
-// tarik mengambil master terbaru bila versinya di cloud sudah berubah.
-func (s *SinkronLokal) tarik(k *kredensial) error {
+// tarik mengambil master terbaru bila versinya di cloud sudah berubah; true bila ada yang ditarik.
+func (s *SinkronLokal) tarik(k *kredensial) (bool, error) {
 	var data dto.SinkronData
 	if err := s.panggil(http.MethodGet, fmt.Sprintf("/api/sinkron/master?versi=%d", k.versi), k.token, nil, &data); err != nil {
-		return err
+		return false, err
 	}
 	if data.Tabel == nil {
-		return nil
+		return false, nil
 	}
 	if err := s.terapkan(data.Tabel, tabelMaster, config.KolomDesktop, func(tx *sql.Tx) error {
 		_, err := tx.Exec("UPDATE sinkron SET versi_master=? WHERE id=1", data.Versi)
 		return err
 	}); err != nil {
-		return err
+		return false, err
 	}
 	s.unduhLogo()
 	if err := s.klien.MuatAkses(); err != nil {
-		return err
+		return true, err
 	}
 	var kid int64
 	if s.db.QueryRow("SELECT id FROM klien LIMIT 1").Scan(&kid) == nil {
 		s.hub.Publish(kid, "menu", "meja", "pengaturan", "pesanan")
 	}
-	return nil
+	return true, nil
 }
 
 // terapkan menulis data dari cloud dalam satu transaksi. Trigger outbox dimatikan lewat @sinkron_tarik supaya tidak

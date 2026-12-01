@@ -74,7 +74,7 @@ func (h *SinkronController) Alamat(c *fiber.Ctx) error {
 }
 
 func (h *SinkronController) Status(c *fiber.Ctx) error {
-	res, err := h.lokal.Status()
+	res, err := h.lokal.Status(c.Query("lengkap") == "1")
 	if err != nil {
 		return handleErr(c, err, "Status lokal error")
 	}

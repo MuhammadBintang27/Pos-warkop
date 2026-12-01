@@ -180,11 +180,31 @@ let timerLokal
 const muatLokal = () => get('/lokal/status').then((s) => (lokal.value = s))
 function cekLokal() {
   muatLokal()
-    .then(() => (timerLokal = setInterval(() => muatLokal().catch(() => {}), 30000)))
+    .then(() => {
+      // gagal sesudah pernah berhasil: halaman ini dari PC kasir, jadi PC kasirnya yang tidak terjangkau
+      timerLokal = setInterval(() => muatLokal().catch(() => (lokal.value = { ...lokal.value, putus: true })), 30000)
+    })
     .catch(() => {
       if (auth.role !== 'superadmin') get('/lokal/alamat').then((r) => (alamatLokal.value = r.alamat)).catch(() => {})
     })
 }
+const jamLokal = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+// status di menu samping: hanya di PC kasir yang sudah tersambung ke cloud, menggantikan Online/Offline
+const statusLokal = computed(() => {
+  const s = lokal.value
+  if (!s?.terdaftar) return null
+  if (s.putus) return { on: false, teks: 'PC kasir tidak terjangkau' }
+  if (s.galat) return { on: false, teks: s.antrean ? `${s.antrean} belum terkirim` : 'Sinkron gagal' }
+  return { on: true, teks: s.terakhir ? `Sinkron ${jamLokal(s.terakhir)}` : 'Sinkron…' }
+})
+// APK gagal menjangkau PC kasir lalu membuka halaman ini (main.js menyimpan tandanya dari ?lokalGagal=1)
+const lokalGagal = (() => {
+  try {
+    return sessionStorage.getItem('lokalGagal') === '1'
+  } catch {
+    return false
+  }
+})()
 // APK 1.5 (versionCode 6) ke atas: halaman pembuka di HP menyimpan alamatnya, supaya berikutnya langsung ke PC kasir.
 // APK lama dan browser (iPad, laptop) langsung dibuka ke PC kasir tanpa disimpan.
 const APK_LOKAL = 6
@@ -282,7 +302,8 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="status">
-        <i class="dot" :class="online ? 'on' : 'off'" /> {{ online ? 'Online' : 'Offline' }}
+        <template v-if="statusLokal"><i class="dot" :class="statusLokal.on ? 'on' : 'off'" /> {{ statusLokal.teks }}</template>
+        <template v-else><i class="dot" :class="online ? 'on' : 'off'" /> {{ online ? 'Online' : 'Offline' }}</template>
         <span v-if="versiApk" class="versi">· v{{ versiApk }}</span>
       </div>
     </aside>
@@ -322,8 +343,9 @@ onBeforeUnmount(() => {
       <div v-if="alamatLokal" class="offline-bar" role="status">
         <div class="baris">
           <i class="pi pi-desktop" />
-          <span>Transaksi usaha ini dicatat di PC kasir ({{ alamatLokal }}). Buka dari perangkat yang tersambung ke WiFi warkop.</span>
-          <Button label="Pindah ke PC kasir" size="small" @click="pindahLokal" />
+          <span v-if="lokalGagal">PC kasir ({{ alamatLokal }}) tidak terjangkau dari perangkat ini. Pastikan PC kasir menyala dan perangkat tersambung ke WiFi warkop.</span>
+          <span v-else>Transaksi usaha ini dicatat di PC kasir ({{ alamatLokal }}). Buka dari perangkat yang tersambung ke WiFi warkop.</span>
+          <Button :label="lokalGagal ? 'Coba lagi' : 'Pindah ke PC kasir'" size="small" @click="pindahLokal" />
         </div>
       </div>
       <div v-if="lokal?.terdaftar && lokal.galat && lokal.antrean" class="offline-bar" role="status">

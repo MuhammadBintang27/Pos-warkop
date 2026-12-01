@@ -17,6 +17,16 @@ if (url.searchParams.has('fcm')) {
   url.searchParams.delete('fcm')
   history.replaceState(null, '', url)
 }
+// Aplikasi Android gagal menjangkau PC kasir lalu membuka cloud (?lokalGagal=1): banner menjelaskan sebabnya
+if (url.searchParams.has('lokalGagal')) {
+  try {
+    sessionStorage.setItem('lokalGagal', '1')
+  } catch {
+    // tanpa penyimpanan, banner biasa yang tampil
+  }
+  url.searchParams.delete('lokalGagal')
+  history.replaceState(null, '', url)
+}
 
 // Tampilan aplikasi disimpan di perangkat (src/sw.js) supaya tetap bisa dibuka saat internet putus.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})

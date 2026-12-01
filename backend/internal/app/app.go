@@ -75,6 +75,9 @@ func New(db *sql.DB) *App {
 
 	api := f.Group("/api")
 	api.Use(middleware.PembagianData) // master milik cloud, transaksi milik server lokal (bila klien memakainya)
+	if cfg.IsLokal() {
+		api.Use(middleware.CatatPerangkat)
+	}
 	routes.RegisterAuthRoutes(api, controllers.NewAuthController(authSvc), loginLimiter)
 	if cfg.IsLokal() {
 		lokal := services.NewSinkronLokal(db, hub, klienSvc, cfg)

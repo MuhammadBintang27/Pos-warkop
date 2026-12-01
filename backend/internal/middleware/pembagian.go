@@ -61,6 +61,20 @@ func PembagianData(c *fiber.Ctx) error {
 	return nil
 }
 
+// CatatPerangkat (server lokal): siapa yang memanggil API, untuk daftar tablet tersambung di halaman pemantauan PC kasir.
+func CatatPerangkat(c *fiber.Ctx) error {
+	nama, role := "", ""
+	token := strings.TrimPrefix(c.Get("Authorization"), "Bearer ")
+	if token == "" {
+		token = c.Query("token") // stream events
+	}
+	if p, err := utils.VerifyToken(token); err == nil {
+		nama, role = p.Nama, string(p.Role)
+	}
+	utils.CatatPerangkat(c.IP(), nama, role)
+	return c.Next()
+}
+
 // klienPermintaan: klien dari alamat rute superadmin, atau dari token login. 0 bila tidak diketahui (rutenya menolak sendiri).
 func klienPermintaan(c *fiber.Ctx) int64 {
 	if m := reAdminKlien.FindStringSubmatch(c.Path()); m != nil {

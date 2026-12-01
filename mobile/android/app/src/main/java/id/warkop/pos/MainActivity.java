@@ -23,6 +23,8 @@ import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.BridgeActivity;
 
 import java.io.File;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 
 import org.json.JSONObject;
 
@@ -70,6 +72,20 @@ public class MainActivity extends BridgeActivity {
                 return "";
             } catch (Exception e) {
                 return String.valueOf(e.getMessage());
+            }
+        }
+
+        /**
+         * Apakah server kasir di PC warkop terjangkau. Halaman pembuka (https://localhost) tidak bisa memakai fetch ke
+         * http://ip-lokal karena diblokir WebView, padahal jaringannya terjangkau; socket native tidak kena aturan itu.
+         */
+        @JavascriptInterface
+        public boolean terjangkau(String host, int port) {
+            try (Socket s = new Socket()) {
+                s.connect(new InetSocketAddress(host, port), 2500);
+                return true;
+            } catch (Exception e) {
+                return false;
             }
         }
 

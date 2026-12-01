@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"regexp"
 	"testing"
@@ -70,6 +71,28 @@ func TestFKSinkronUrutInduk(t *testing.T) {
 				t.Errorf("%s.%s -> %s: induk harus tabel desktop yang urut lebih dulu", anak, kolom, induk)
 			}
 		}
+	}
+}
+
+func TestCatatHasilRiwayat(t *testing.T) {
+	s := &SinkronLokal{}
+	putus := errors.New("Tidak tersambung ke cloud")
+	s.catatHasil(0, false, nil) // sinkron tanpa perubahan: tidak dicatat
+	s.catatHasil(3, false, nil)
+	s.catatHasil(0, false, putus)
+	s.catatHasil(0, false, putus) // galat yang sama berulang: sekali saja
+	s.catatHasil(0, true, nil)
+	if len(s.riwayat) != 3 || !s.riwayat[0].Tarik || s.riwayat[1].Galat != putus.Error() || s.riwayat[2].Kirim != 3 {
+		t.Fatalf("riwayat = %+v", s.riwayat)
+	}
+	if s.galat != "" || s.terakhir == nil {
+		t.Errorf("status setelah berhasil: galat=%q terakhir=%v", s.galat, s.terakhir)
+	}
+	for range batasRiwayat + 5 {
+		s.catatHasil(1, false, nil)
+	}
+	if len(s.riwayat) != batasRiwayat {
+		t.Errorf("riwayat %d baris, batas %d", len(s.riwayat), batasRiwayat)
 	}
 }
 
