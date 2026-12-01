@@ -20,6 +20,11 @@
       <h2 style="margin: 0">PSD POS</h2>
       <p id="pesan">Menyiapkan…</p>
       <p id="galat" class="galat" hidden></p>
+      <div id="lepas" hidden>
+        <p class="galat">PC kasir ini sudah tidak dipakai: usaha dipindah ke PC kasir lain atau kembali ke mode online.</p>
+        <p>Kalau PC ini mau dipakai lagi sebagai server kasir, daftarkan ulang. Data lama di PC ini disimpan sebagai cadangan, lalu data terbaru disalin dari server online.</p>
+        <button id="ulang" type="button">Daftarkan ulang PC ini</button>
+      </div>
       <form id="daftar" hidden>
         <p>PC ini akan menjadi server kasir. Masuk sekali dengan akun <strong>owner</strong> supaya data usaha disalin dari server online. Setelah itu kasir dan tablet tetap jalan walau internet mati.</p>
         <input id="username" placeholder="Username owner" autocomplete="username" required />
@@ -60,6 +65,11 @@
           await new Promise((r) => setTimeout(r, 500))
         }
         const st = await api('/api/lokal/status')
+        if (st.dilepas) {
+          $('pesan').textContent = 'PC kasir ini terkunci'
+          $('lepas').hidden = false
+          return
+        }
         if (st.siap) return location.replace(server)
         $('pesan').textContent = 'Sambungkan PC ini ke akun usaha'
         $('daftar').hidden = false
@@ -78,6 +88,20 @@
           tampilGalat(err.message)
           $('kirim').disabled = false
           $('kirim').textContent = 'Sambungkan'
+        }
+      })
+
+      $('ulang').addEventListener('click', async () => {
+        $('ulang').disabled = true
+        $('ulang').textContent = 'Menyiapkan database baru…'
+        try {
+          await invoke('daftar_ulang')
+          $('lepas').hidden = true
+          await tunggu()
+        } catch (err) {
+          tampilGalat(String(err.message ?? err))
+          $('ulang').disabled = false
+          $('ulang').textContent = 'Daftarkan ulang PC ini'
         }
       })
 

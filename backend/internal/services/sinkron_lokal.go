@@ -85,8 +85,9 @@ func (s *SinkronLokal) Status(lengkap bool) (*dto.StatusLokal, error) {
 	if out.Alamat != "" {
 		out.Alamat = "http://" + out.Alamat
 	}
-	if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM klien), EXISTS(SELECT 1 FROM sinkron), (SELECT COUNT(*) FROM outbox)").
-		Scan(&out.Siap, &out.Terdaftar, &out.Antrean); err != nil {
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM klien), EXISTS(SELECT 1 FROM sinkron),
+		EXISTS(SELECT 1 FROM sinkron WHERE token=''), (SELECT COUNT(*) FROM outbox)`).
+		Scan(&out.Siap, &out.Terdaftar, &out.Dilepas, &out.Antrean); err != nil {
 		return nil, err
 	}
 	s.st.Lock()

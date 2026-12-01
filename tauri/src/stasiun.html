@@ -23,6 +23,9 @@
       .titik.ok { background: #16a34a; }
       .titik.mati { background: #dc2626; }
       .kosong { color: #94a3b8; padding: 6px 0; font-size: 0.9rem; }
+      button { font: inherit; margin-top: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid #f59e0b; background: #f59e0b; font-weight: 700; cursor: pointer; }
+      button:disabled { opacity: 0.6; cursor: wait; }
+      [hidden] { display: none !important; }
     </style>
   </head>
   <body>
@@ -34,6 +37,7 @@
         <span id="alamat" class="alamat">…</span>
         <small id="sinkron"></small>
         <small id="backup"></small>
+        <button id="ulang" hidden>Daftarkan ulang PC ini</button>
       </div>
 
       <h2>Perangkat tersambung</h2>
@@ -85,6 +89,7 @@
         try {
           const r = await fetch(`${server}/api/lokal/status?lengkap=1`)
           const s = (await r.json()).data
+          $('ulang').hidden = !s.dilepas // PC terkunci: digantikan PC lain atau usaha kembali online
           const ipSaya = s.alamat.replace(/^http:\/\//, '').replace(/:\d+$/, '')
           tampilkan(
             'perangkat',
@@ -133,6 +138,19 @@
         $('pesan').textContent = s.pesan
         $('log').textContent = s.log.join('\n')
       }
+
+      // jendela utama dibawa ke halaman pembuka (form daftar) oleh aplikasi setelah database baru siap
+      $('ulang').addEventListener('click', async () => {
+        $('ulang').disabled = true
+        $('ulang').textContent = 'Menyiapkan database baru… lanjutkan di jendela PSD POS'
+        try {
+          await invoke('daftar_ulang')
+        } catch (err) {
+          alert(String(err.message ?? err))
+        }
+        $('ulang').disabled = false
+        $('ulang').textContent = 'Daftarkan ulang PC ini'
+      })
 
       invoke('ambil_config').then((c) => {
         server = c.server

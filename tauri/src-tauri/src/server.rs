@@ -7,7 +7,10 @@ use std::{
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -38,6 +41,7 @@ pub struct Server {
     pub status: Mutex<StatusServer>,
     db: Mutex<Option<Child>>,
     go: Mutex<Option<Child>>,
+    jeda: AtomicBool, // penjaga di jalankan() tidak menyalakan ulang selama database sedang diganti
 }
 
 struct Jalur {
@@ -67,6 +71,9 @@ impl Server {
                 backup = Some(Instant::now());
             }
             thread::sleep(Duration::from_secs(5));
+            if self.jeda.load(Ordering::SeqCst) {
+                continue;
+            }
             let db_mati = self.db.lock().unwrap().as_mut().map_or(true, |c| !matches!(c.try_wait(), Ok(None)));
             let go_mati = self.go.lock().unwrap().as_mut().map_or(true, |c| !matches!(c.try_wait(), Ok(None)));
             if db_mati || go_mati {
@@ -162,6 +169,18 @@ impl Server {
             Ok(()) => nama,
             Err(e) => format!("Gagal: {e}"),
         };
+    }
+
+    // Daftar ulang PC yang sudah dilepas cloud: database lama disimpan sebagai db-lama-<waktu> (tidak dihapus), lalu
+    // penjaga menyalakan server dengan database kosong sehingga halaman pembuka menampilkan form daftar lagi.
+    pub fn mulai_ulang_kosong(&self, data: &Path, res: &Path) -> Result<(), String> {
+        self.jeda.store(true, Ordering::SeqCst);
+        self.matikan(data, res);
+        let lama = data.join(format!("db-lama-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        let hasil = fs::rename(data.join("db"), &lama).map_err(|e| format!("Database lama tidak bisa dipindahkan: {e}"));
+        self.tahap("db", String::new());
+        self.jeda.store(false, Ordering::SeqCst);
+        hasil
     }
 
     // Saat keluar: server dulu supaya tidak ada transaksi setengah jalan, lalu database dimatikan dengan rapi.

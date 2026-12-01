@@ -37,6 +37,7 @@ type AlamatLokal struct {
 type StatusLokal struct {
 	Siap      bool       `json:"siap"`      // database PC ini sudah berisi data usaha
 	Terdaftar bool       `json:"terdaftar"` // PC ini tersambung ke cloud untuk sinkron
+	Dilepas   bool       `json:"dilepas"`   // digantikan PC lain atau usaha kembali online: perlu daftar ulang
 	Alamat    string     `json:"alamat"`    // alamat untuk tablet
 	Antrean   int        `json:"antrean"`   // perubahan yang belum terkirim ke cloud
 	Terakhir  *time.Time `json:"terakhir"`  // sinkron terakhir yang berhasil

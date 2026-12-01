@@ -286,6 +286,20 @@ async fn status_server(sh: State<'_, Bagi>) -> Result<StatusServer, String> {
 }
 
 #[tauri::command]
+async fn daftar_ulang(app: AppHandle, sh: State<'_, Bagi>) -> Result<(), String> {
+    sh.server.mulai_ulang_kosong(&sh.data, &sh.res)?;
+    // jendela kasir masih menampilkan halaman server yang baru dimatikan: kembali ke halaman pembuka (form daftar)
+    if let Some(w) = app.get_webview_window("main") {
+        if let Ok(url) = "http://tauri.localhost/index.html".parse::<tauri::Url>() {
+            let _ = w.navigate(url);
+        }
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn status_stasiun(sh: State<'_, Bagi>) -> Result<Status, String> {
     Ok(sh.status.lock().unwrap().clone())
 }
@@ -362,7 +376,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| tampilkan_utama(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--sembunyi"])))
-        .invoke_handler(tauri::generate_handler![ambil_config, status_server, status_stasiun])
+        .invoke_handler(tauri::generate_handler![ambil_config, status_server, status_stasiun, daftar_ulang])
         .on_window_event(|window, event| {
             // menutup jendela utama hanya menyembunyikannya, supaya stasiun cetak tetap hidup di tray
             if let WindowEvent::CloseRequested { api, .. } = event {
