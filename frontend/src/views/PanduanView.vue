@@ -112,7 +112,7 @@ const TOPIK = [
         sub: 'Akhir hari',
         roles: ['kasir', 'owner'],
         langkah: [
-          'Tekan **Tutup Shift**, hitung semua uang tunai di laci dan isi jumlahnya.',
+          'Tekan **Tutup Shift**, hitung semua uang tunai di laci dan isi jumlahnya. Hanya pembuka shift atau owner yang bisa menutup.',
           'Sistem menghitung kas yang seharusnya ada dan menampilkan selisihnya. Riwayatnya ada di **Laporan › Riwayat Shift**.',
         ],
       },

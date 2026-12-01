@@ -33,9 +33,9 @@ func activeShiftID(q querier, kid int64) (int64, error) {
 
 func loadShift(q querier, kid, id int64) (*dto.ShiftResponse, error) {
 	var sh dto.ShiftResponse
-	err := q.QueryRow(`SELECT s.id,u.nama,s.buka_at,s.tutup_at,s.kas_awal,s.kas_sistem,s.kas_hitung,COALESCE(ut.nama,'')
+	err := q.QueryRow(`SELECT s.id,u.nama,s.kasir_id,s.buka_at,s.tutup_at,s.kas_awal,s.kas_sistem,s.kas_hitung,COALESCE(ut.nama,'')
 		FROM shift s JOIN users u ON u.id=s.kasir_id LEFT JOIN users ut ON ut.id=s.tutup_oleh WHERE s.id=? AND s.klien_id=?`, id, kid).
-		Scan(&sh.ID, &sh.Kasir, &sh.BukaAt, &sh.TutupAt, &sh.KasAwal, &sh.KasSistem, &sh.KasHitung, &sh.TutupOleh)
+		Scan(&sh.ID, &sh.Kasir, &sh.KasirID, &sh.BukaAt, &sh.TutupAt, &sh.KasAwal, &sh.KasSistem, &sh.KasHitung, &sh.TutupOleh)
 	if err == sql.ErrNoRows {
 		return nil, types.NotFound("Shift")
 	}
@@ -91,19 +91,33 @@ func (s *ShiftService) Buka(kid, userID int64, req dto.BukaShiftRequest) (*dto.S
 	return loadShift(s.db, kid, id)
 }
 
+// bolehTutupShift: satu shift satu penanggung jawab laci; owner boleh menutup bila pembukanya berhalangan.
+func bolehTutupShift(actor *utils.JWTPayload, pembuka int64) bool {
+	return actor.UserID == pembuka || actor.Role == types.RoleOwner
+}
+
 // Tutup: kas sistem = kas awal + tunai masuk + pelunasan kasbon tunai - pengeluaran.
-func (s *ShiftService) Tutup(kid, userID int64, req dto.TutupShiftRequest) (*dto.ShiftResponse, error) {
+func (s *ShiftService) Tutup(actor *utils.JWTPayload, req dto.TutupShiftRequest) (*dto.ShiftResponse, error) {
+	kid := actor.KlienID
 	var id int64
 	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
 		var err error
 		if id, err = activeShiftID(tx, kid); err != nil {
 			return err
 		}
+		var pembuka int64
+		var nama string
+		if err := tx.QueryRow("SELECT s.kasir_id,u.nama FROM shift s JOIN users u ON u.id=s.kasir_id WHERE s.id=?", id).Scan(&pembuka, &nama); err != nil {
+			return err
+		}
+		if !bolehTutupShift(actor, pembuka) {
+			return types.BadRequest(fmt.Sprintf("Shift ini dibuka oleh %s. Hanya %s atau owner yang bisa menutupnya", nama, nama))
+		}
 		_, err = tx.Exec(`UPDATE shift s SET tutup_at=?, tutup_oleh=?, kas_hitung=?, kas_sistem = s.kas_awal
 			+ COALESCE((SELECT SUM(jumlah) FROM pembayaran WHERE shift_id=s.id AND metode='tunai'),0)
 			+ COALESCE((SELECT SUM(jumlah) FROM kasbon_bayar WHERE shift_id=s.id AND metode='tunai'),0)
 			- COALESCE((SELECT SUM(jumlah) FROM pengeluaran WHERE shift_id=s.id),0)
-			WHERE s.id=? AND s.klien_id=?`, time.Now(), userID, req.KasHitung, id, kid)
+			WHERE s.id=? AND s.klien_id=?`, time.Now(), actor.UserID, req.KasHitung, id, kid)
 		return err
 	})
 	if err != nil {

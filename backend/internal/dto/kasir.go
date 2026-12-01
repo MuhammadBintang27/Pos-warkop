@@ -31,6 +31,7 @@ type ShiftResponse struct {
 	TutupOleh string     `json:"tutupOleh"`
 	ID        int64      `json:"id"`
 	Kasir     string     `json:"kasir"`
+	KasirID   int64      `json:"kasirId"`
 	BukaAt    time.Time  `json:"bukaAt"`
 	TutupAt   *time.Time `json:"tutupAt"`
 	KasAwal   int        `json:"kasAwal"`

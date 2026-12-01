@@ -66,7 +66,7 @@ func (h *KasirController) TutupShift(c *fiber.Ctx) error {
 	if err := middleware.ParseAndValidate(c, &req); err != nil {
 		return err
 	}
-	sh, err := h.shift.Tutup(kid(c), middleware.CurrentUser(c).UserID, req)
+	sh, err := h.shift.Tutup(middleware.CurrentUser(c), req)
 	if err != nil {
 		return handleErr(c, err, "TutupShift error")
 	}

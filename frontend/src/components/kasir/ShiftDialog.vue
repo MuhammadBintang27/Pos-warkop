@@ -3,11 +3,15 @@ import { computed, ref, watch } from 'vue'
 import { post } from '@/api/http'
 import { useRun } from '@/composables/useRun'
 import { useKasirStore } from '@/stores/kasir'
+import { useAuthStore } from '@/stores/auth'
 import { rp, tgl } from '@/utils/format'
 
 const visible = defineModel('visible')
 const store = useKasirStore()
 const run = useRun()
+const auth = useAuthStore()
+// server yang menegakkan; ini hanya supaya kasir lain tidak mengisi form yang pasti ditolak
+const bolehTutup = computed(() => auth.isOwner || auth.user?.id === store.shift?.kasirId)
 // bill gantung tidak menghalangi tutup shift, hanya diingatkan
 const gantung = computed(() => {
   const d = store.denah
@@ -61,11 +65,16 @@ async function tutup() {
 
     <div v-else-if="store.shift" class="stack">
       <small>Dibuka oleh {{ store.shift.kasir }}, {{ tgl(store.shift.bukaAt) }} · kas awal {{ rp(store.shift.kasAwal) }}</small>
-      <small>Shift ini dipakai bersama semua kasir. Hitung seluruh uang tunai di laci.</small>
-      <label>Uang tunai di laci saat ini</label>
-      <MoneyInput v-model="nominal" />
-      <small>Sistem menghitung kas yang seharusnya ada, lalu menampilkan selisihnya.</small>
-      <Message v-if="gantung.n" severity="warn" size="small">
+      <Message v-if="!bolehTutup" severity="info" size="small">
+        Hanya {{ store.shift.kasir }} (pembuka shift) atau owner yang bisa menutup shift ini.
+      </Message>
+      <template v-else>
+        <small>Shift ini dipakai bersama semua kasir. Hitung seluruh uang tunai di laci.</small>
+        <label>Uang tunai di laci saat ini</label>
+        <MoneyInput v-model="nominal" />
+        <small>Sistem menghitung kas yang seharusnya ada, lalu menampilkan selisihnya.</small>
+      </template>
+      <Message v-if="bolehTutup && gantung.n" severity="warn" size="small">
         Ada {{ gantung.n }} bill gantung ({{ rp(gantung.nilai) }}). Shift tetap bisa ditutup, bill gantung bisa diselesaikan
         di shift berikutnya lewat Denah Meja › Gantung.
       </Message>
@@ -80,7 +89,7 @@ async function tutup() {
       <Button v-if="hasil" label="Selesai" @click="visible = false" />
       <template v-else>
         <Button label="Batal" severity="secondary" text @click="visible = false" />
-        <Button v-if="store.shift" label="Tutup shift" icon="pi pi-lock" severity="warn" @click="tutup" />
+        <Button v-if="store.shift" label="Tutup shift" icon="pi pi-lock" severity="warn" :disabled="!bolehTutup" @click="tutup" />
         <Button v-else label="Buka shift" icon="pi pi-lock-open" @click="buka" />
       </template>
     </template>
