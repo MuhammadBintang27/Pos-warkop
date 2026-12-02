@@ -45,6 +45,8 @@ function gagal(message, status = 400) {
 }
 
 let urut = 0
+// randomUUID hanya ada di HTTPS/localhost; lewat HTTP (IP lokal) tidak ada
+const idemBaru = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 const sementara = () => -(Date.now() * 100 + (urut++ % 100))
 
 const kunciPesanan = (id) => `/pesanan/${id}`
@@ -415,7 +417,7 @@ export function pasangOffline(h, bawaan) {
   http.defaults.adapter = async (cfg) => {
     const r = !cfg.langsung && aktif() && cocokRute(cfg)
     if (!r) return bawaan(cfg)
-    if (r.catat) cfg.headers['X-Idem'] = crypto.randomUUID()
+    if (r.catat) cfg.headers['X-Idem'] = idemBaru()
     let ragu = false
     if (!offline.antrean.length) {
       let res
