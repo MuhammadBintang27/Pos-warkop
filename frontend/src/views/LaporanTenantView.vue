@@ -44,12 +44,52 @@ const query = () => {
 }
 
 const baris = computed(() => harian.value.baris.filter((b) => !filterTenant.value || b.tenantId === filterTenant.value))
-const belum = computed(() => baris.value.filter((b) => b.status === 'belum'))
+// baris tanpa penjualan hanya ada untuk closing dengan talangan; "Closing semua" tidak menalangi, jadi tidak dihitung
+const bisaClosing = (b) => b.status === 'belum' && b.transaksi > 0
+const belum = computed(() => baris.value.filter(bisaClosing))
 const tertunda = computed(() =>
   (harian.value.tertunda ?? [])
     .filter((t) => !filterTenant.value || t.tenantId === filterTenant.value)
     .map((t) => ({ ...t, nama: tenant.value.find((x) => x.id === t.tenantId)?.nama ?? '—' })),
 )
+const tertundaTotal = computed(() => tertunda.value.reduce((s, t) => ({ bill: s.bill + t.bill, nilai: s.nilai + t.nilai }), { bill: 0, nilai: 0 }))
+// bill belum bayar ditampilkan di baris tenantnya pada tanggal terakhir rentang (tempat closing talangan)
+const tertundaDi = (b) => (b.tanggal === harian.value.sampai ? harian.value.tertunda?.find((t) => t.tenantId === b.tenantId) : null)
+
+// ---- tampilan per tanggal (saat semua tenant) ----
+const perTanggal = computed(() => !filterTenant.value)
+const ringkas = computed(() => {
+  const m = {}
+  for (const b of harian.value.baris) {
+    const r = (m[b.tanggal] ??= { kotor: 0, komisi: 0, setor: 0, belum: [], tungguSetor: 0 })
+    r.kotor += b.kotor
+    r.komisi += b.komisi
+    r.setor += b.setor
+    if (bisaClosing(b)) r.belum.push(b)
+    if ((b.status === 'closing' || b.status === 'berubah') && !b.milikSendiri) r.tungguSetor++
+  }
+  return m
+})
+const grupBuka = ref([])
+// tanggal yang masih ada pekerjaan terbuka; bila semua beres, buka tanggal terbaru
+function bukaDefault() {
+  const tgl = Object.keys(ringkas.value).sort().reverse()
+  const kerja = tgl.filter((t) => ringkas.value[t].belum.length || ringkas.value[t].tungguSetor)
+  grupBuka.value = kerja.length ? kerja : tgl.slice(0, 1)
+}
+const toggleGrup = (t) => (grupBuka.value = grupBuka.value.includes(t) ? grupBuka.value.filter((x) => x !== t) : [...grupBuka.value, t])
+// satu tenant dipilih: satu tabel datar (untuk setor periode); semua tenant: satu kartu per tanggal (data sudah urut tanggal terbaru)
+const kelompok = computed(() => {
+  if (!perTanggal.value) return [{ tanggal: null, baris: barisTampil.value }]
+  const m = new Map()
+  for (const b of barisTampil.value) {
+    if (!m.has(b.tanggal)) m.set(b.tanggal, [])
+    m.get(b.tanggal).push(b)
+  }
+  return [...m].map(([tanggal, baris]) => ({ tanggal, baris }))
+})
+const namaHari =(s) => new Date(s).toLocaleDateString('id-ID', { weekday: 'long' })
+const tanggalPanjang = (s) => new Date(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
 // closing dan cetak berlaku per tenant per hari, jadi tombol di Detail hanya aktif bila rentangnya satu tanggal
 const hariDetail = computed(() => {
   const [dari, sampai] = rentang.value
@@ -143,7 +183,7 @@ async function muatDetail() {
   detail.value = params && tenantId.value ? await get('/laporan/tenant/detail', { params: { ...params, tenantId: tenantId.value } }) : null
 }
 
-const muat = () => run(() => Promise.all([muatHarian(), muatDetail()]))
+const muat = () => run(() => Promise.all([muatHarian().then(bukaDefault), muatDetail()]))
 
 watch(rentang, (r) => r[1] !== null && muat())
 watch(tenantId, () => run(muatDetail))
@@ -207,15 +247,15 @@ function batalClosing(b) {
   })
 }
 
-function closingSemua() {
+function closingSemua(daftar) {
   konfirmasi(confirm, {
     header: 'Closing semua?',
-    message: `${belum.value.length} penjualan tenant yang belum di-closing akan ditutup. Bill yang belum dibayar pelanggan tidak ikut (tidak ditalangi) dan masuk closing saat dibayar. Untuk menalangi, pakai tombol Closing di barisnya.`,
+    message: `${daftar.length} penjualan tenant yang belum di-closing akan ditutup. Bill yang belum dibayar pelanggan tidak ikut (tidak ditalangi) dan masuk closing saat dibayar. Untuk menalangi, pakai tombol Closing di barisnya.`,
     label: 'Closing semua',
     accept: async () => {
       let berhasil = 0
       const gagal = []
-      for (const b of belum.value) {
+      for (const b of daftar) {
         try {
           await post('/closing', { tenantId: b.tenantId, tanggal: b.tanggal })
           berhasil++
@@ -238,6 +278,7 @@ onMounted(async () => {
   await run(async () => {
     tenant.value = await get('/tenant')
     await muatHarian()
+    bukaDefault()
   })
   tenantId.value = tenant.value[0]?.id ?? null
 })
@@ -260,8 +301,8 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
         <TabPanel value="harian">
           <div class="stack gap">
             <Message v-if="tertunda.length" severity="warn" size="small">
-              Belum dibayar pelanggan, jadi belum masuk penjualan. Nilainya ikut closing pada hari bill itu dibayar:
-              <strong v-for="t in tertunda" :key="t.tenantId" class="tt">{{ t.nama }} {{ t.bill }} bill ≈ {{ rp(t.nilai) }}</strong>
+              <strong>{{ tertundaTotal.bill }} bill ≈ {{ rp(tertundaTotal.nilai) }}</strong> belum dibayar pelanggan, jadi belum masuk penjualan.
+              Nilainya ikut closing pada hari bill itu dibayar. Rinciannya ada di baris tenant tanggal {{ tanggalIndo(harian.sampai) }}.
             </Message>
 
             <div class="stats">
@@ -282,11 +323,12 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
                   class="pilih"
                 />
                 <Button
+                  v-if="!perTanggal"
                   :label="`Closing semua (${belum.length})`"
                   icon="pi pi-lock"
                   :disabled="!belum.length"
                   class="kanan"
-                  @click="closingSemua"
+                  @click="closingSemua(belum)"
                 />
               </div>
 
@@ -305,31 +347,74 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
               <small v-else-if="tenantPilih && !multiHari" class="redup">Untuk setor mingguan: pilih rentang beberapa hari (mis. 7 hari) agar muncul tombol rekap dan tandai disetor sekaligus.</small>
 
               <CariInput v-model="cariBaris" placeholder="Cari tenant atau tanggal (YYYY-MM-DD)…" />
-              <DataTable :value="barisTampil" size="small" paginator :rows="20" empty-message="Belum ada penjualan tenant pada rentang ini">
-                <Column header="Tanggal"><template #body="{ data: b }">{{ tanggalIndo(b.tanggal) }}</template></Column>
-                <Column field="nama" header="Tenant" />
-                <Column field="transaksi" header="Bill" />
-                <Column header="Penjualan"><template #body="{ data: b }">{{ rp(b.kotor) }}</template></Column>
-                <Column header="Diskon"><template #body="{ data: b }">{{ rp(b.diskon) }}</template></Column>
-                <Column header="Komisi">
+              <!-- semua tenant: dikelompokkan per tanggal; satu tenant: datar per tanggal untuk setor periode -->
+              <span v-if="perTanggal && !kelompok.length" class="redup">Belum ada penjualan tenant pada rentang ini</span>
+              <div v-for="g in kelompok" :key="g.tanggal ?? 'semua'" :class="g.tanggal && ['hari', { buka: grupBuka.includes(g.tanggal) }]">
+                <div v-if="g.tanggal" class="kepala">
+                  <button type="button" class="buka-tutup" :aria-expanded="grupBuka.includes(g.tanggal)" @click="toggleGrup(g.tanggal)">
+                    <i class="pi pi-chevron-right panah" />
+                    <span class="tgl">
+                      <strong>{{ namaHari(g.tanggal) }}</strong>
+                      <small class="redup">{{ tanggalPanjang(g.tanggal) }}</small>
+                    </span>
+                    <span class="angka"><small>Penjualan</small>{{ rp(ringkas[g.tanggal].kotor) }}</span>
+                    <span class="angka"><small>Pendapatan tempat</small>{{ rp(ringkas[g.tanggal].komisi) }}</span>
+                    <span class="angka"><small>Setor ke tenant</small><strong>{{ rp(ringkas[g.tanggal].setor) }}</strong></span>
+                  </button>
+                  <span class="status">
+                    <Tag v-if="ringkas[g.tanggal].belum.length" :value="`${ringkas[g.tanggal].belum.length} belum closing`" severity="warn" />
+                    <Tag v-if="ringkas[g.tanggal].tungguSetor" :value="`${ringkas[g.tanggal].tungguSetor} belum disetor`" severity="info" />
+                    <Tag v-if="!ringkas[g.tanggal].belum.length && !ringkas[g.tanggal].tungguSetor" value="Beres" severity="success" icon="pi pi-check" />
+                    <Button
+                      v-if="ringkas[g.tanggal].belum.length"
+                      :label="`Closing semua (${ringkas[g.tanggal].belum.length})`"
+                      icon="pi pi-lock"
+                      size="small"
+                      @click="closingSemua(ringkas[g.tanggal].belum)"
+                    />
+                  </span>
+                </div>
+                <div class="isi">
+                  <div>
+              <DataTable
+                :value="g.baris"
+                size="small"
+                :paginator="!g.tanggal"
+                :rows="20"
+                :always-show-paginator="false"
+                table-style="table-layout: fixed; min-width: 1000px"
+                :row-class="(b) => (!b.transaksi && !b.closingId ? 'kosong' : '')"
+                empty-message="Belum ada penjualan tenant pada rentang ini"
+              >
+                <Column v-if="!g.tanggal" header="Tanggal" header-style="width: 9%"><template #body="{ data: b }">{{ tanggalIndo(b.tanggal) }}</template></Column>
+                <Column header="Tenant" header-style="width: 21%">
+                  <template #body="{ data: b }">
+                    {{ b.nama }}
+                    <small v-if="tertundaDi(b)" class="tunda"><br />⏳ {{ tertundaDi(b).bill }} bill belum bayar ≈ {{ rp(tertundaDi(b).nilai) }}</small>
+                  </template>
+                </Column>
+                <Column field="transaksi" header="Bill" header-style="width: 6%" />
+                <Column header="Penjualan" header-style="width: 11%"><template #body="{ data: b }">{{ rp(b.kotor) }}</template></Column>
+                <Column header="Diskon" header-style="width: 9%"><template #body="{ data: b }">{{ rp(b.diskon) }}</template></Column>
+                <Column header="Komisi" header-style="width: 14%">
                   <template #body="{ data: b }">
                     <small v-if="b.milikSendiri" class="redup">milik sendiri</small>
                     <template v-else>{{ rp(b.komisi) }} <small class="redup">({{ labelKomisi(b) }})</small></template>
                   </template>
                 </Column>
-                <Column header="Setor ke tenant">
+                <Column header="Setor ke tenant" header-style="width: 12%">
                   <template #body="{ data: b }">
                     <span v-if="b.milikSendiri" class="redup">—</span>
                     <strong v-else>{{ rp(b.setor) }}</strong>
                   </template>
                 </Column>
-                <Column header="Status">
+                <Column header="Status" header-style="width: 12%">
                   <template #body="{ data: b }">
                     <Tag :value="STATUS[b.status].label" :severity="STATUS[b.status].severity" />
                     <small v-if="b.disetorAt" class="redup"><br />{{ tgl(b.disetorAt) }}</small>
                   </template>
                 </Column>
-                <Column>
+                <Column header-style="width: 15%">
                   <template #body="{ data: b }">
                     <Button
                       icon="pi pi-list"
@@ -359,6 +444,9 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
                   </template>
                 </Column>
               </DataTable>
+                  </div>
+                </div>
+              </div>
 
               <small class="redup">
                 Tanggal mengikuti hari kerja, yaitu tanggal shift dibuka, jadi shift yang melewati tengah malam tetap satu hari.
@@ -506,8 +594,91 @@ h3 {
 .tag {
   margin-right: 4px;
 }
-.tt {
-  margin-left: 10px;
+.hari {
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.kepala {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--p-content-hover-background);
+}
+.buka-tutup {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 14px 170px repeat(3, minmax(110px, 170px));
+  align-items: center;
+  gap: 16px;
+  cursor: pointer;
+}
+.buka-tutup:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.panah {
+  font-size: 0.75rem;
+  color: var(--p-text-muted-color);
+  transition: transform 0.2s ease;
+}
+.buka .panah {
+  transform: rotate(90deg);
+}
+.tgl,
+.angka {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.angka small {
+  color: var(--p-text-muted-color);
+  font-size: 0.75rem;
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* buka-tutup beranimasi: tinggi isi bergeser dari 0 ke tinggi aslinya */
+.hari .isi {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
+.hari.buka .isi {
+  grid-template-rows: 1fr;
+}
+.hari .isi > div {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .buka-tutup {
+    grid-template-columns: 14px repeat(3, minmax(0, 1fr));
+  }
+  .panah {
+    grid-row: span 2;
+  }
+  .tgl {
+    grid-column: 2 / -1;
+  }
+  .status {
+    margin-left: 0;
+  }
+}
+.tunda {
+  color: var(--p-orange-600);
+}
+:deep(.kosong) {
+  opacity: 0.6;
 }
 .laci {
   display: flex;
