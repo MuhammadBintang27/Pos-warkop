@@ -110,19 +110,20 @@ type ShiftQuery struct {
 }
 
 type ShiftRingkas struct {
-	ID        int64      `json:"id"`
-	Kasir     string     `json:"kasir"`
-	TutupOleh string     `json:"tutupOleh"`
-	BukaAt    time.Time  `json:"bukaAt"`
-	TutupAt   *time.Time `json:"tutupAt"`
-	KasAwal   int        `json:"kasAwal"`
-	KasSistem *int       `json:"kasSistem"`
-	KasHitung *int       `json:"kasHitung"`
-	Selisih   *int       `json:"selisih"`
-	Bill      int        `json:"bill"`
-	Penjualan int        `json:"penjualan"` // semua metode, bill lunas
-	Tunai     int        `json:"tunai"`     // tunai masuk laci: penjualan tunai + cicilan kasbon tunai
-	Keluar    int        `json:"keluar"`
+	ID        int64         `json:"id"`
+	Kasir     string        `json:"kasir"`
+	TutupOleh string        `json:"tutupOleh"`
+	BukaAt    time.Time     `json:"bukaAt"`
+	TutupAt   *time.Time    `json:"tutupAt"`
+	KasAwal   int           `json:"kasAwal"`
+	KasSistem *int          `json:"kasSistem"`
+	KasHitung *int          `json:"kasHitung"`
+	Selisih   *int          `json:"selisih"`
+	Bill      int           `json:"bill"`
+	Penjualan int           `json:"penjualan"` // semua metode, bill lunas
+	Tunai     int           `json:"tunai"`     // tunai masuk laci: penjualan tunai + cicilan kasbon tunai
+	Keluar    int           `json:"keluar"`
+	PerMetode []MetodeTotal `json:"perMetode"` // rincian Penjualan per metode bayar
 }
 
 type ShiftListResponse struct {

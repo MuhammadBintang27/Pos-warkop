@@ -6,6 +6,7 @@ import { get } from '@/api/http'
 import { useRun } from '@/composables/useRun'
 import { hari, labelKomisi, rp, tgl, ymd } from '@/utils/format'
 import { unduhExcel } from '@/utils/ekspor'
+import { alpha, opsiSumbu, PALET, singkat, warna } from '@/utils/grafik'
 
 const run = useRun()
 
@@ -89,36 +90,6 @@ function delta(k) {
 const r = computed(() => an.value?.ringkasan ?? {})
 
 // ---------- grafik ----------
-const singkat = (n) => {
-  const a = Math.abs(n)
-  if (a >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',') + 'jt'
-  if (a >= 1e3) return Math.round(n / 1e3) + 'rb'
-  return String(n)
-}
-function warna() {
-  const s = getComputedStyle(document.documentElement)
-  const v = (n, d) => s.getPropertyValue(n).trim() || d
-  return { primary: v('--p-primary-color', '#6366f1'), teks: v('--p-text-muted-color', '#888'), garis: v('--p-content-border-color', '#e5e7eb') }
-}
-const alpha = (c, a) => (/^#[0-9a-f]{6}$/i.test(c) ? c + Math.round(a * 255).toString(16).padStart(2, '0') : c)
-const PALET = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#ec4899', '#84cc16', '#64748b']
-
-function opsiSumbu(w, extra = {}) {
-  return {
-    maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: { labels: { color: w.teks, usePointStyle: true } },
-      tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${rp(c.parsed.y ?? c.parsed.x)}` } },
-    },
-    scales: {
-      x: { ticks: { color: w.teks }, grid: { display: false } },
-      y: { ticks: { color: w.teks, callback: singkat }, grid: { color: w.garis } },
-    },
-    ...extra,
-  }
-}
-
 const trenChart = computed(() => {
   const t = an.value?.tren ?? []
   const w = warna()

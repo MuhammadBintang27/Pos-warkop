@@ -1,6 +1,7 @@
 package services
 
 import (
+	"strings"
 	"time"
 
 	"warkop/internal/dto"
@@ -49,9 +50,41 @@ func (s *ShiftService) Riwayat(kid int64, q dto.ShiftQuery) (*dto.ShiftListRespo
 			return nil, err
 		}
 		r.Selisih = selisihKas(r.KasSistem, r.KasHitung)
+		r.PerMetode = []dto.MetodeTotal{}
 		out.Items = append(out.Items, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.isiPerMetode(kid, out.Items)
+}
+
+// isiPerMetode: rincian penjualan per metode untuk semua shift di daftar dengan satu query (sama dengan detailShift)
+func (s *ShiftService) isiPerMetode(kid int64, items []dto.ShiftRingkas) error {
+	if len(items) == 0 {
+		return nil
+	}
+	idx := map[int64]int{}
+	args := []any{kid}
+	for i, r := range items {
+		idx[r.ID] = i
+		args = append(args, r.ID)
+	}
+	rows, err := s.db.Query(`SELECT b.shift_id, b.metode, SUM(b.jumlah) FROM pembayaran b JOIN pesanan p ON p.id=b.pesanan_id AND p.status='lunas'
+		WHERE b.klien_id=? AND b.shift_id IN (?`+strings.Repeat(",?", len(items)-1)+`) GROUP BY b.shift_id, b.metode ORDER BY 3 DESC`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var m dto.MetodeTotal
+		if err := rows.Scan(&id, &m.Metode, &m.Total); err != nil {
+			return err
+		}
+		items[idx[id]].PerMetode = append(items[idx[id]].PerMetode, m)
+	}
+	return rows.Err()
 }
 
 func selisihKas(sistem, hitung *int) *int {
