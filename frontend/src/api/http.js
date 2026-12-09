@@ -8,6 +8,8 @@ pasangOffline(http, axios.getAdapter(axios.defaults.adapter)) // HP kasir: jarin
 http.interceptors.request.use((cfg) => {
   const token = load('token', '')
   if (token) cfg.headers.Authorization = `Bearer ${token}`
+  const printer = load('printerKasirLokal', null) // printer kasir milik perangkat ini (Pengaturan)
+  if (printer) cfg.headers['X-Printer-Kasir'] = printer
   return cfg
 })
 

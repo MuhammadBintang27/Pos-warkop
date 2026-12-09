@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { konfirmasi } from '@/utils/confirm'
 import { hari, tgl, ymd } from '@/utils/format'
 import { bisaCetakLangsung, cetakLangsung, escposTiket } from '@/utils/escpos'
+import { load, remove, save } from '@/utils/storage'
 
 const LEBAR = [
   { label: '58 mm', value: 58 },
@@ -46,6 +47,9 @@ const run = useRun()
 const auth = useAuthStore()
 
 const printer = ref([])
+// printer kasir khusus perangkat ini (disimpan di browser ini saja); kosong = pakai printer kasir umum dari Pengaturan
+const printerLokal = ref(load('printerKasirLokal', null))
+watch(printerLokal, (v) => (v ? save('printerKasirLokal', v) : remove('printerKasirLokal')))
 const riwayat = ref([])
 const status = ref({ stasiunAktif: false })
 const form = ref(null)
@@ -183,6 +187,12 @@ const { cari: cariPrinter, hasil: printerTampil } = useCari(printer, 'nama', 'ip
         <Button icon="pi pi-copy" text aria-label="Salin token" @click="salinToken" />
         <small>Token hanya ditampilkan sekali. Membuat token baru membuat token lama tidak berlaku.</small>
       </div>
+    </section>
+
+    <section class="panel box">
+      <h3>Printer kasir perangkat ini</h3>
+      <Select v-model="printerLokal" :options="printer" option-label="nama" option-value="id" placeholder="Ikut printer kasir umum" show-clear fluid />
+      <small class="redup">Struk, bill, dan closing dari perangkat ini dicetak ke printer yang dipilih. Untuk dua kasir, tiap perangkat memilih printernya sendiri. Langsung berlaku.</small>
     </section>
 
     <section class="panel box">

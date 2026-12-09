@@ -1,10 +1,14 @@
 import { post } from '@/api/http'
+import { load } from '@/utils/storage'
 import { printClosing, printRekapTenant, printShift, printStruk } from '@/utils/print'
+
+// Printer kasir yang berlaku: pilihan perangkat ini, kalau kosong setelan umum.
+export const printerKasirAktif = (usaha) => load('printerKasirLokal', null) || usaha.printerKasirId
 
 // Bila printer kasir diatur di Pengaturan, dokumen dicetak server lewat stasiun cetak; bila tidak, lewat dialog cetak browser.
 // Mengembalikan true bila masuk antrean printer.
 export async function cetakStruk(pesanan, usaha) {
-  if (usaha.printerKasirId) {
+  if (printerKasirAktif(usaha)) {
     const { antre } = await post(`/pesanan/${pesanan.id}/cetak-struk`)
     if (antre) return true
   }
@@ -13,7 +17,7 @@ export async function cetakStruk(pesanan, usaha) {
 }
 
 export async function cetakClosing(b, detail, usaha, tertunda) {
-  if (usaha.printerKasirId) {
+  if (printerKasirAktif(usaha)) {
     const { antre } = await post('/cetak/closing', {
       tenant: b.nama,
       tanggal: b.tanggal,
@@ -45,7 +49,7 @@ export async function cetakClosing(b, detail, usaha, tertunda) {
 
 
 export async function cetakRekapTenant(p, usaha) {
-  if (usaha.printerKasirId) {
+  if (printerKasirAktif(usaha)) {
     const { antre } = await post('/cetak/rekap-tenant', p)
     if (antre) return true
   }
@@ -54,7 +58,7 @@ export async function cetakRekapTenant(p, usaha) {
 }
 
 export async function cetakShift(detail, usaha) {
-  if (usaha.printerKasirId) {
+  if (printerKasirAktif(usaha)) {
     const { antre } = await post(`/shift/${detail.id}/cetak`)
     if (antre) return true
   }

@@ -104,12 +104,19 @@ func (s *CetakService) simpanData(tx *sql.Tx, kid, printerID int64, jenis string
 	return err
 }
 
-// printerKasir mengembalikan printer struk klien; ok=false bila belum diatur atau printernya sudah dihapus.
-func (s *CetakService) printerKasir(kid int64) (usaha *dto.PengaturanRequest, printerID int64, lebarMM int, ok bool, err error) {
-	if usaha, err = s.peng.Get(kid); err != nil || usaha.PrinterKasirID == nil {
+// printerKasir mengembalikan printer struk: pilihan perangkat kasir (pilih>0) bila ada, kalau tidak setelan umum klien.
+// ok=false bila belum diatur atau printernya sudah dihapus.
+func (s *CetakService) printerKasir(kid, pilih int64) (usaha *dto.PengaturanRequest, printerID int64, lebarMM int, ok bool, err error) {
+	if usaha, err = s.peng.Get(kid); err != nil {
 		return
 	}
-	err = s.db.QueryRow("SELECT id,lebar_mm FROM printer WHERE id=? AND klien_id=? AND aktif=1", *usaha.PrinterKasirID, kid).Scan(&printerID, &lebarMM)
+	if pilih <= 0 {
+		if usaha.PrinterKasirID == nil {
+			return
+		}
+		pilih = *usaha.PrinterKasirID
+	}
+	err = s.db.QueryRow("SELECT id,lebar_mm FROM printer WHERE id=? AND klien_id=? AND aktif=1", pilih, kid).Scan(&printerID, &lebarMM)
 	if err == sql.ErrNoRows {
 		return usaha, 0, 0, false, nil
 	}
@@ -135,8 +142,8 @@ func gabungStruk(items []dto.ItemResponse) []dto.StrukItem {
 
 // CetakStruk mengantrekan struk pesanan lunas, atau bill tagihan untuk pesanan yang belum dibayar, ke printer kasir.
 // Hasil false bila printer kasir belum diatur.
-func (s *CetakService) CetakStruk(kid, pesananID int64) (bool, error) {
-	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid)
+func (s *CetakService) CetakStruk(kid, pesananID, pilih int64) (bool, error) {
+	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid, pilih)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -176,8 +183,8 @@ func (s *CetakService) CetakStruk(kid, pesananID int64) (bool, error) {
 
 // CetakClosing mengantrekan bill closing tenant. Isinya berasal dari layar closing owner; nama usaha diambil dari pengaturan.
 // shortcut: angka tidak dihitung ulang di server; owner yang mengirim hanya bisa mencetak angka palsu di printernya sendiri.
-func (s *CetakService) CetakClosing(kid int64, p dto.ClosingPayload) (bool, error) {
-	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid)
+func (s *CetakService) CetakClosing(kid, pilih int64, p dto.ClosingPayload) (bool, error) {
+	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid, pilih)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -192,8 +199,8 @@ func (s *CetakService) CetakClosing(kid int64, p dto.ClosingPayload) (bool, erro
 	return true, nil
 }
 
-func (s *CetakService) CetakRekapTenant(kid int64, p dto.RekapTenantPayload) (bool, error) {
-	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid)
+func (s *CetakService) CetakRekapTenant(kid, pilih int64, p dto.RekapTenantPayload) (bool, error) {
+	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid, pilih)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -208,8 +215,8 @@ func (s *CetakService) CetakRekapTenant(kid int64, p dto.RekapTenantPayload) (bo
 	return true, nil
 }
 
-func (s *CetakService) CetakShift(kid, id int64) (bool, error) {
-	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid)
+func (s *CetakService) CetakShift(kid, id, pilih int64) (bool, error) {
+	usaha, printerID, lebarMM, ok, err := s.printerKasir(kid, pilih)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -470,7 +477,7 @@ func (s *CetakService) Ulang(kid, id int64) error {
 			data = escposTiket(p, lebarMM)
 		}
 	case jenisStruk, jenisClosing:
-		usaha, pid, lebar, ok, err := s.printerKasir(kid)
+		usaha, pid, lebar, ok, err := s.printerKasir(kid, 0)
 		if err != nil {
 			return err
 		}

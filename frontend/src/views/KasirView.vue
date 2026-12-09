@@ -6,7 +6,7 @@ import { useRun } from '@/composables/useRun'
 import { useAuthStore } from '@/stores/auth'
 import { useKasirStore } from '@/stores/kasir'
 import { usePengaturanStore } from '@/stores/pengaturan'
-import { cetakStruk } from '@/utils/cetak'
+import { cetakStruk, printerKasirAktif } from '@/utils/cetak'
 import { rp } from '@/utils/format'
 import { load, save } from '@/utils/storage'
 
@@ -77,7 +77,7 @@ async function pilihDenah(buka) {
 
 function selesaiBayar(p) {
   lunas.value = p
-  if (peng.settings.printerKasirId) run(() => cetakStruk(p, peng.settings))
+  if (printerKasirAktif(peng.settings)) run(() => cetakStruk(p, peng.settings))
   dlg.struk = true
   dlg.cart = false
   cartLebar.value = false

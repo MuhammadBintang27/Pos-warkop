@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"strconv"
+
 	"warkop/internal/dto"
 	"warkop/internal/middleware"
 	"warkop/internal/services"
@@ -158,12 +160,18 @@ func (h *CetakController) StasiunGagal(c *fiber.Ctx) error {
 	return utils.SendSuccess(c, fiber.StatusOK, "Kegagalan dicatat")
 }
 
+// printerPilihan: printer kasir yang dipilih perangkat pemanggil (header dari frontend); 0 berarti pakai setelan umum.
+func printerPilihan(c *fiber.Ctx) int64 {
+	n, _ := strconv.ParseInt(c.Get("X-Printer-Kasir"), 10, 64)
+	return n
+}
+
 func (h *CetakController) CetakStruk(c *fiber.Ctx) error {
 	id, err := utils.ParamID(c, "id")
 	if err != nil {
 		return handleErr(c, err, "")
 	}
-	antre, err := h.svc.CetakStruk(kid(c), id)
+	antre, err := h.svc.CetakStruk(kid(c), id, printerPilihan(c))
 	if err != nil {
 		return handleErr(c, err, "CetakStruk error")
 	}
@@ -175,7 +183,7 @@ func (h *CetakController) CetakClosing(c *fiber.Ctx) error {
 	if err := middleware.ParseAndValidate(c, &req); err != nil {
 		return err
 	}
-	antre, err := h.svc.CetakClosing(kid(c), req)
+	antre, err := h.svc.CetakClosing(kid(c), printerPilihan(c), req)
 	if err != nil {
 		return handleErr(c, err, "CetakClosing error")
 	}
@@ -187,7 +195,7 @@ func (h *CetakController) CetakRekapTenant(c *fiber.Ctx) error {
 	if err := middleware.ParseAndValidate(c, &req); err != nil {
 		return err
 	}
-	antre, err := h.svc.CetakRekapTenant(kid(c), req)
+	antre, err := h.svc.CetakRekapTenant(kid(c), printerPilihan(c), req)
 	if err != nil {
 		return handleErr(c, err, "CetakRekapTenant error")
 	}
@@ -199,7 +207,7 @@ func (h *CetakController) CetakShift(c *fiber.Ctx) error {
 	if err != nil {
 		return handleErr(c, err, "")
 	}
-	antre, err := h.svc.CetakShift(kid(c), id)
+	antre, err := h.svc.CetakShift(kid(c), id, printerPilihan(c))
 	if err != nil {
 		return handleErr(c, err, "CetakShift error")
 	}
