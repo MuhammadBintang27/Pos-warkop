@@ -1,6 +1,6 @@
 {
   "name": "pos-warkop-tauri",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "private": true,
   "description": "Aplikasi desktop PSD POS: membuka server dan menjalankan stasiun cetak di latar belakang",
   "scripts": {
