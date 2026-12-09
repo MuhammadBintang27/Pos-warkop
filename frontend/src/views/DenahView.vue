@@ -59,6 +59,13 @@ const total = (m) => bills(m).reduce((s, p) => s + p.total, 0)
 // lama duduk dihitung dari bill tertua di meja; diperbarui tiap 30 detik
 const kini = ref(Date.now())
 const menit = (m) => (bills(m).length ? Math.floor((kini.value - Math.min(...bills(m).map((p) => Date.parse(p.dibuatAt) || kini.value))) / 60000) : 0)
+// menunggu = menit sejak item tertua yang belum ditandai sampai (null bila semua sudah sampai)
+const menungguMenit = (list) => {
+  const t = list.map((p) => Date.parse(p.tungguSejak)).filter((x) => x)
+  return t.length ? Math.floor((kini.value - Math.min(...t)) / 60000) : null
+}
+const tunggu = (m) => (modeGantung.value ? null : menungguMenit(m.pesanan))
+const TUNGGU_MERAH = 10
 const lama = (n) => (n < 60 ? `${Math.max(n, 0)}m` : `${Math.floor(n / 60)}j ${n % 60}m`)
 const tinggi = computed(() => Math.max(52, ...meja.value.map((m) => (posisi[m.id]?.y ?? 0) + H + 2)))
 
@@ -194,6 +201,9 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
       <div v-if="takeTampil.length" class="take">
         <button v-for="p in takeTampil" :key="p.id" @click="bukaBill(p.id)">
           #{{ p.id }} {{ p.atasNama }} · {{ rp(p.total) }}
+          <span v-if="!modeGantung && menungguMenit([p]) !== null" class="tunggu-teks" :class="{ merah: menungguMenit([p]) >= TUNGGU_MERAH }">
+            · <i class="pi pi-hourglass" /> {{ lama(menungguMenit([p])) }}
+          </span>
         </button>
       </div>
       <p v-else class="none">
@@ -207,6 +217,7 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
       <span><i class="sw terisi" /> {{ modeGantung ? 'Ada bill gantung' : 'Terisi' }}</span>
       <span><i class="sw kuning" /> Duduk &gt; 1 jam</span>
       <span><i class="sw merah" /> Duduk &gt; 2 jam</span>
+      <span><i class="pi pi-hourglass" /> Pesanan belum sampai (merah &gt; {{ TUNGGU_MERAH }} menit)</span>
     </div>
 
     <section class="panel scroll">
@@ -228,6 +239,9 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
             <span class="papan">
               <strong>{{ m.nama }}</strong>
               <small>{{ bills(m).length ? rp(total(m)) : modeGantung ? '-' : 'Kosong' }}</small>
+            </span>
+            <span v-if="tunggu(m) !== null" class="tunggu" :class="{ merah: tunggu(m) >= TUNGGU_MERAH }" title="Ada pesanan yang belum ditandai sampai">
+              <i class="pi pi-hourglass" /> {{ lama(tunggu(m)) }}
             </span>
             <span v-if="bills(m).length > 1" class="bill">{{ bills(m).length }} bill</span>
             <span v-if="bills(m).length" class="lama" :class="{ kuning: menit(m) >= 60, merah: menit(m) >= 120 }">
@@ -322,6 +336,30 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
   white-space: nowrap;
   background: #475569;
   color: #fff;
+}
+.tunggu {
+  position: absolute;
+  top: -8px;
+  left: -6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #f59e0b;
+  color: #1f1300;
+}
+.tunggu.merah {
+  background: #dc2626;
+  color: #fff;
+}
+.tunggu-teks {
+  color: #b45309;
+}
+.tunggu-teks.merah {
+  color: #dc2626;
 }
 .lama .pi {
   font-size: 0.6rem;

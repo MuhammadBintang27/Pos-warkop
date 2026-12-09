@@ -51,7 +51,8 @@ func (s *MejaService) Denah(kid int64) (*dto.DenahResponse, error) {
 	}
 	rows.Close()
 
-	rows, err = s.db.Query(`SELECT p.id, p.meja_id, p.atas_nama, COALESCE(SUM(i.harga*i.qty),0)-p.diskon, p.dibuat_at, p.status='gantung'
+	rows, err = s.db.Query(`SELECT p.id, p.meja_id, p.atas_nama, COALESCE(SUM(i.harga*i.qty),0)-p.diskon, p.dibuat_at, p.status='gantung',
+			MIN(CASE WHEN i.dikirim=1 AND i.siap_at IS NULL THEN COALESCE(i.dikirim_at,p.dibuat_at) END)
 		FROM pesanan p LEFT JOIN pesanan_item i ON i.pesanan_id=p.id
 		WHERE p.klien_id=? AND p.status IN ('open','gantung') GROUP BY p.id HAVING COUNT(i.id) > 0 ORDER BY p.id`, kid)
 	if err != nil {
@@ -62,7 +63,7 @@ func (s *MejaService) Denah(kid int64) (*dto.DenahResponse, error) {
 		var p dto.PesananRingkas
 		var mejaID *int64
 		var gantung bool
-		if err := rows.Scan(&p.ID, &mejaID, &p.AtasNama, &p.Total, &p.DibuatAt, &gantung); err != nil {
+		if err := rows.Scan(&p.ID, &mejaID, &p.AtasNama, &p.Total, &p.DibuatAt, &gantung, &p.TungguSejak); err != nil {
 			return nil, err
 		}
 		m := (*dto.MejaResponse)(nil)

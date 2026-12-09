@@ -123,3 +123,39 @@ type SetorPeriodeRequest struct {
 	Sampai   string `json:"sampai" validate:"required,len=10"`
 	LuarLaci bool   `json:"luarLaci"`
 }
+
+type KecepatanQuery struct {
+	Dari   string `json:"dari" query:"dari"`
+	Sampai string `json:"sampai" query:"sampai"`
+	Batas  int    `json:"batas" query:"batas" validate:"omitempty,min=1,max=240"` // menit; lebih lama dari ini dianggap telat (bawaan 10)
+}
+
+type KecepatanTenant struct {
+	TenantID     int64   `json:"tenantId"`
+	Nama         string  `json:"nama"`
+	Item         int     `json:"item"`         // item yang dikirim ke tenant
+	Ditandai     int     `json:"ditandai"`     // item yang sudah ditandai sampai/selesai
+	RataMenit    float64 `json:"rataMenit"`    // rata-rata dikirim → ditandai, hanya item yang sudah ditandai
+	TerlamaMenit float64 `json:"terlamaMenit"` // terlama dikirim → ditandai
+	Telat        int     `json:"telat"`        // lebih lama dari batas, termasuk yang belum ditandai
+}
+
+type KecepatanMacet struct {
+	TenantID  int64     `json:"tenantId"`
+	Tenant    string    `json:"tenant"`
+	PesananID int64     `json:"pesananId"`
+	MejaNama  string    `json:"mejaNama"`
+	AtasNama  string    `json:"atasNama"`
+	Status    string    `json:"status"` // status bill: open, lunas, gantung, ...
+	Nama      string    `json:"nama"`
+	Qty       int       `json:"qty"`
+	DikirimAt time.Time `json:"dikirimAt"`
+}
+
+type KecepatanResponse struct {
+	Dari   string            `json:"dari"`
+	Sampai string            `json:"sampai"`
+	Batas  int               `json:"batas"`
+	Baris  []KecepatanTenant `json:"baris"`
+	Macet  []KecepatanMacet  `json:"macet"`
+}

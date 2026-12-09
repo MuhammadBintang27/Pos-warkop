@@ -114,6 +114,13 @@ type PesananRingkas struct {
 	AtasNama string    `json:"atasNama"`
 	Total    int       `json:"total"`
 	DibuatAt time.Time `json:"dibuatAt"`
+	// waktu kirim item tertua yang belum ditandai sampai; nil bila semua sudah sampai
+	TungguSejak *time.Time `json:"tungguSejak"`
+}
+
+type SampaiRequest struct {
+	Sampai  *bool   `json:"sampai" validate:"required"`
+	ItemIDs []int64 `json:"itemIds"`
 }
 
 type MejaResponse struct {

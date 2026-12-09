@@ -112,6 +112,21 @@ func (h *PesananController) Kirim(c *fiber.Ctx) error {
 	return utils.SendSuccess(c, fiber.StatusOK, "Pesanan dikirim ke dapur", res)
 }
 
+func (h *PesananController) Sampai(c *fiber.Ctx) error {
+	id, err := utils.ParamID(c, "id")
+	if err != nil {
+		return handleErr(c, err, "")
+	}
+	var req dto.SampaiRequest
+	if err := middleware.ParseAndValidate(c, &req); err != nil {
+		return err
+	}
+	if err := h.svc.SetSampai(kid(c), id, req.ItemIDs, *req.Sampai); err != nil {
+		return handleErr(c, err, "Sampai error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Status sampai diperbarui")
+}
+
 func (h *PesananController) SetDiskon(c *fiber.Ctx) error {
 	id, err := utils.ParamID(c, "id")
 	if err != nil {

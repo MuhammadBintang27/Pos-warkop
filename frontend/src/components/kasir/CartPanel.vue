@@ -22,6 +22,8 @@ const jam = (d) => new Date(d).toLocaleTimeString('id-ID', { hour: '2-digit', mi
 
 const p = computed(() => store.pesanan)
 const baris = computed(() => gabungTerkirim(p.value?.items ?? []))
+const belumSampai = computed(() => p.value?.items.filter((i) => i.dikirim && !i.siapAt).length ?? 0)
+const tandaiSampai = (ids) => run(() => store.sampai(ids), 'Ditandai sudah sampai')
 const belumKirim = computed(() => p.value?.items.filter((i) => !i.dikirim).length ?? 0)
 const jumlahItem = computed(() => p.value?.items.reduce((s, i) => s + i.qty, 0) ?? 0)
 const aktif = computed(() => p.value ?? store.draft)
@@ -185,8 +187,14 @@ async function kirim() {
       <li v-for="i in baris" :key="i.id" class="item" :class="{ lebar }">
         <span class="barisnama" :title="[i.nama, i.opsi, i.catatan && `“${i.catatan}”`, `${rp(i.harga)} per porsi`].filter(Boolean).join(' · ')">
           <i v-if="i.siapAt" class="pi pi-check-circle kirim antar" :title="`Sudah diantar tenant ${jam(i.siapAt)}`" />
-          <i v-else-if="i.diprosesAt" class="pi pi-hourglass kirim proses" :title="`Sedang dibuat tenant sejak ${jam(i.diprosesAt)}`" />
-          <i v-else-if="i.dikirim" class="pi pi-send kirim" title="Sudah dikirim ke dapur, belum dibuat" />
+          <button
+            v-else-if="i.dikirim && p.status === 'open'"
+            class="kirim tandai"
+            :title="i.diprosesAt ? `Sedang dibuat sejak ${jam(i.diprosesAt)}. Ketuk bila sudah sampai di meja` : 'Sudah dikirim ke dapur. Ketuk bila sudah sampai di meja'"
+            @click="tandaiSampai((i.rows ?? [i]).map((r) => r.id))"
+          >
+            <i :class="i.diprosesAt ? 'pi pi-hourglass proses' : 'pi pi-send'" />
+          </button>
           <strong>{{ i.nama }}</strong>
           <small v-if="i.opsi">{{ i.opsi }}</small>
           <small v-if="i.catatan" class="note">“{{ i.catatan }}”</small>
@@ -206,6 +214,15 @@ async function kirim() {
     </ul>
 
     <footer class="foot">
+      <Button
+        v-if="belumSampai && p.status === 'open'"
+        :label="`Semua sudah sampai (${belumSampai})`"
+        icon="pi pi-check-circle"
+        size="small"
+        severity="success"
+        outlined
+        @click="tandaiSampai([])"
+      />
       <div class="row"><span>Subtotal</span><strong>{{ rp(p?.subtotal) }}</strong></div>
       <div v-if="auth.isKasir" class="row">
         <span>Potongan</span>
@@ -414,8 +431,15 @@ async function kirim() {
 .kirim.antar {
   color: var(--p-green-500);
 }
-.kirim.proses {
+.kirim.proses,
+.tandai .proses {
   color: var(--p-orange-500);
+}
+.tandai {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 .qty {
   display: flex;

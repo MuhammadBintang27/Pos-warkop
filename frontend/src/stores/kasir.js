@@ -80,6 +80,11 @@ export const useKasirStore = defineStore('kasir', () => {
   const hapusItem = async (item) => (pesanan.value = await del(path(`/item/${item.id}`)))
   const setDiskon = async (diskon) => (pesanan.value = await put(path('/diskon'), { diskon }))
   const kirim = () => post(path('/kirim'))
+  // staf menandai item sudah sampai di meja; itemIds kosong = semua item yang sudah dikirim
+  const sampai = async (itemIds = []) => {
+    await post(path('/sampai'), { sampai: true, itemIds })
+    await refreshPesanan()
+  }
   const pindah = async (mejaId) => (pesanan.value = await post(path('/pindah'), { mejaId }))
   const gabung = async (kePesananId) => (pesanan.value = await post(path('/gabung'), { kePesananId }))
   const pisah = async (items) => (pesanan.value = await post(path('/pisah'), { items }))
@@ -140,7 +145,7 @@ export const useKasirStore = defineStore('kasir', () => {
     kategori, tenant, cetak, denah, pesanan, draft, shift,
     loadMenu, loadTenant, loadCetak, loadDenah, loadShift, refreshPesanan,
     bukaMeja, bukaPesanan, baru, tutup,
-    addItem, updateItem, hapusItem, setDiskon, kirim, pindah, gabung, pisah, batal, batalItem, bayar,
+    addItem, updateItem, hapusItem, setDiskon, kirim, sampai, pindah, gabung, pisah, batal, batalItem, bayar,
     gantung, aktifkan, kabur,
   }
 })

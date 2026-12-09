@@ -36,6 +36,18 @@ func (h *LaporanTenantController) Harian(c *fiber.Ctx) error {
 	return utils.SendSuccess(c, fiber.StatusOK, "Penjualan harian tenant berhasil diambil", res)
 }
 
+func (h *LaporanTenantController) Kecepatan(c *fiber.Ctx) error {
+	var q dto.KecepatanQuery
+	if err := middleware.ParseQuery(c, &q); err != nil {
+		return err
+	}
+	res, err := h.svc.Kecepatan(kid(c), q)
+	if err != nil {
+		return handleErr(c, err, "KecepatanTenant error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Kecepatan tenant berhasil diambil", res)
+}
+
 func (h *LaporanTenantController) Detail(c *fiber.Ctx) error {
 	var q dto.DetailTenantQuery
 	if tid := tenantSaya(c); tid != 0 {

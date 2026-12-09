@@ -183,10 +183,20 @@ async function muatDetail() {
   detail.value = params && tenantId.value ? await get('/laporan/tenant/detail', { params: { ...params, tenantId: tenantId.value } }) : null
 }
 
-const muat = () => run(() => Promise.all([muatHarian().then(bukaDefault), muatDetail()]))
+const kecepatan = ref({ baris: [], macet: [], batas: 10 })
+const batas = ref(10)
+async function muatKecepatan() {
+  const params = query()
+  if (params) kecepatan.value = await get('/laporan/tenant/kecepatan', { params: { ...params, batas: batas.value } })
+}
+const menit = (n) => (n < 1 ? '<1 mnt' : `${Math.round(n)} mnt`)
+const namaStatus = { open: 'Masih terbuka', lunas: 'Sudah dibayar', gantung: 'Digantung', kabur: 'Kabur' }
+
+const muat = () => run(() => Promise.all([muatHarian().then(bukaDefault), muatDetail(), muatKecepatan()]))
 
 watch(rentang, (r) => r[1] !== null && muat())
 watch(tenantId, () => run(muatDetail))
+watch(batas, () => run(muatKecepatan))
 
 const bill = ref(null)
 const billBuka = ref(false)
@@ -296,6 +306,7 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
       <TabList>
         <Tab value="harian">Harian dan closing</Tab>
         <Tab value="detail">Detail penjualan</Tab>
+        <Tab value="kecepatan">Kecepatan</Tab>
       </TabList>
       <TabPanels>
         <TabPanel value="harian">
@@ -536,6 +547,42 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
                 </template>
               </section>
             </template>
+          </div>
+        </TabPanel>
+        <TabPanel value="kecepatan">
+          <div class="stack gap">
+            <Message severity="info" size="small">
+              Lama = dari tiket dikirim ke tenant sampai ditandai sampai/selesai oleh staf atau tenant. Item yang tidak pernah ditandai dihitung telat
+              bila sudah lewat batas, jadi cek kolom "Ditandai" untuk tahu seberapa lengkap datanya.
+            </Message>
+            <section class="panel box">
+              <div class="bar">
+                <label>Telat bila lebih dari <InputNumber v-model="batas" :min="1" :max="240" suffix=" menit" show-buttons button-layout="horizontal" :allow-empty="false" /></label>
+              </div>
+              <DataTable :value="kecepatan.baris" size="small" empty-message="Belum ada pesanan terkirim pada rentang ini">
+                <Column field="nama" header="Tenant" />
+                <Column field="item" header="Item" />
+                <Column header="Ditandai"><template #body="{ data: b }">{{ b.ditandai }} <small class="redup">({{ Math.round((b.ditandai / b.item) * 100) }}%)</small></template></Column>
+                <Column header="Rata-rata"><template #body="{ data: b }">{{ b.ditandai ? menit(b.rataMenit) : '—' }}</template></Column>
+                <Column header="Terlama"><template #body="{ data: b }">{{ b.ditandai ? menit(b.terlamaMenit) : '—' }}</template></Column>
+                <Column header="Telat">
+                  <template #body="{ data: b }">
+                    <Tag v-if="b.telat" :value="`${b.telat} item`" severity="danger" />
+                    <span v-else class="redup">0</span>
+                  </template>
+                </Column>
+              </DataTable>
+            </section>
+            <section class="panel box">
+              <h3>Belum ditandai sampai (lewat {{ kecepatan.batas }} menit)</h3>
+              <DataTable paginator :rows="10" :always-show-paginator="false" :value="kecepatan.macet" size="small" empty-message="Tidak ada">
+                <Column header="Dikirim"><template #body="{ data: m }">{{ tgl(m.dikirimAt) }}</template></Column>
+                <Column field="tenant" header="Tenant" />
+                <Column header="Meja"><template #body="{ data: m }">{{ m.mejaNama || m.atasNama || '—' }} <small class="redup">#{{ m.pesananId }}</small></template></Column>
+                <Column header="Item"><template #body="{ data: m }">{{ m.qty }}× {{ m.nama }}</template></Column>
+                <Column header="Bill"><template #body="{ data: m }">{{ namaStatus[m.status] ?? m.status }}</template></Column>
+              </DataTable>
+            </section>
           </div>
         </TabPanel>
       </TabPanels>

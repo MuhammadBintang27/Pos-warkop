@@ -84,6 +84,7 @@ func RegisterPesananRoutes(r fiber.Router, h *controllers.PesananController, k *
 	r.Delete("/pesanan/:id/item/:itemId", authed, idem, h.DeleteItem)
 	r.Post("/pesanan/:id/kirim", authed, idem, h.Kirim)
 	r.Post("/pesanan/:id/pindah", authed, idem, h.Pindah)
+	r.Post("/pesanan/:id/sampai", authed, middleware.Authorize(types.RolePelayan, types.RoleKasir, types.RoleOwner), h.Sampai)
 	r.Put("/pesanan/:id/diskon", authed, kasir, middleware.Audit("Diskon bill"), h.SetDiskon)
 	r.Post("/pesanan/:id/batal", authed, kasir, idem, middleware.Audit("Batal bill"), h.Batal)
 	r.Post("/pesanan/:id/item/:itemId/batal", authed, kasir, idem, middleware.Audit("Batal item"), h.BatalItem)
@@ -142,6 +143,7 @@ func RegisterLaporanTenantRoutes(r fiber.Router, h *controllers.LaporanTenantCon
 	// kasir boleh closing tenant dan menandai setoran; membatalkan closing tetap hanya owner
 	r.Get("/laporan/tenant/harian", authed, kasir, h.Harian)
 	r.Get("/laporan/tenant/detail", authed, kasir, h.Detail)
+	r.Get("/laporan/tenant/kecepatan", authed, kasir, h.Kecepatan)
 	r.Get("/laporan/tenant/belum-bayar", authed, kasir, h.BelumBayar)
 	r.Post("/closing", authed, kasir, middleware.Audit("Closing tenant"), h.Closing)
 	r.Post("/closing/setor-periode", authed, kasir, middleware.Audit("Setor closing periode"), h.SetorPeriode)
