@@ -1,14 +1,21 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { get, post } from '@/api/http'
 import { onEvent } from '@/composables/useEvents'
 import { useRun } from '@/composables/useRun'
+import { load, save } from '@/utils/storage'
 
 const BATAS = 10 // menit; merah bila lebih lama
 const run = useRun()
 const items = ref([])
 const filterTenant = ref(null)
 const kini = ref(Date.now())
+const MODE = [
+  { label: 'Per meja', value: 'meja' },
+  { label: 'Daftar', value: 'daftar' },
+]
+const mode = ref(load('monitorMode', 'meja'))
+watch(mode, (v) => save('monitorMode', v))
 
 const muat = async () => (items.value = await get('/monitor/pesanan'))
 const menit = (i) => Math.max(0, Math.floor((kini.value - Date.parse(i.dikirimAt)) / 60000))
@@ -28,6 +35,9 @@ const kartu = computed(() => {
   }
   return [...m.values()].map((k) => ({ ...k, umur: menit(k.items[0]) }))
 })
+// mode daftar: satu baris per item, yang paling lama menunggu di atas
+const daftar = computed(() => [...tampil.value].sort((a, b) => Date.parse(a.dikirimAt) - Date.parse(b.dikirimAt)))
+const tingkat = (n) => (n >= BATAS ? 'danger' : n >= BATAS / 2 ? 'warn' : 'secondary')
 const warna = (n) => (n >= BATAS ? 'merah' : n >= BATAS / 2 ? 'kuning' : '')
 
 const sampai = (pesananId, itemIds) =>
@@ -49,15 +59,35 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
 <template>
   <div class="stack gap">
     <PageHeader icon="pi pi-hourglass" title="Monitor Pesanan" subtitle="Item yang sudah dikirim ke tenant dan belum sampai di meja">
+ <SelectButton v-model="mode" :options="MODE" option-label="label" option-value="value" :allow-empty="false" />
       <Select v-model="filterTenant" :options="tenant" option-label="nama" option-value="id" placeholder="Semua tenant" show-clear class="pilih" />
     </PageHeader>
 
     <div class="ringkas">
-      <Tag :value="`${tampil.length} item di ${kartu.length} meja`" severity="secondary" />
+      <Tag :value="mode === 'daftar' ? `${tampil.length} item` : `${tampil.length} item di ${kartu.length} meja`" severity="secondary" />
       <Tag v-if="telat" :value="`${telat} lewat ${BATAS} menit`" severity="danger" />
     </div>
 
     <section v-if="!kartu.length" class="panel kosong"><i class="pi pi-check-circle" /> Tidak ada pesanan yang menunggu.</section>
+    <DataTable v-else-if="mode === 'daftar'" :value="daftar" size="small" class="panel">
+      <Column header="Menunggu">
+        <template #body="{ data }"><Tag :value="lama(menit(data))" :severity="tingkat(menit(data))" /></template>
+      </Column>
+      <Column header="Meja / bill"><template #body="{ data }">{{ tempat(data) }}</template></Column>
+      <Column header="Item">
+        <template #body="{ data }">
+          {{ data.qty }}× {{ data.nama }}<small v-if="data.opsi" class="redup"> · {{ data.opsi }}</small>
+          <div v-if="data.catatan"><small class="redup">“{{ data.catatan }}”</small></div>
+        </template>
+      </Column>
+      <Column field="tenant" header="Tenant" />
+      <Column header="Status"><template #body="{ data }">{{ data.diprosesAt ? 'Sedang dibuat' : 'Antre' }}</template></Column>
+      <Column>
+        <template #body="{ data }">
+          <Button label="Sampai" icon="pi pi-check" size="small" severity="success" outlined @click="sampai(data.pesananId, [data.id])" />
+        </template>
+      </Column>
+    </DataTable>
     <div v-else class="grid">
       <article v-for="k in kartu" :key="k.id" class="kartu" :class="warna(k.umur)">
         <header>
