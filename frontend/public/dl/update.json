@@ -1,11 +1,11 @@
 {
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTRsdWk3cTZBeldQNUhvbi9wQ1FqbUpLSm1hbzJKM1MwSkV3dXUzZ2tycTNIamoyeTlwRWFza0dlVUZzcTB2eGprUUM4TzVob1FaVHc1eUphR21uMW91VmlsbEpHK2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODAxMDIyCWZpbGU6UFNEIFBPU18xLjMuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MS4zLjMKU0NxS0tKa1BuSkxSTnRXanBlRmo3bml2NnQ2MVd2UTFubEVtdjRkYnBkZkR2MGc0U0E5d3ExVVJ5a2gvZVlmN2dHdmZweUx0bW9Dd2pJc29rV1NyQVE9PQo=",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTRsdWk3cTZBelZjeFlHb3k2bXJFOC9tK2w2eFA0T0xkQUpaS0E5UEFackw3TVBLZjJ0SWVZSzBMOGNDLy9pMHhWVWl3Nk5hdVY4VURadW1KeWFKZDFRVlNIdXVicGdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODA2MzU0CWZpbGU6UFNEIFBPU18xLjMuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MS4zLjMKMFdMY1lpTEhyeTQ5N09kT0ZpNkFSNFQ5MXhraFk4TlpBWW5XcjYwdDFHOUtmL20wQitZQU1RL2JTOVZEc3d3a0dxVVNsY1B4WE9WQ0xMTlB6Qmx1QlE9PQo=",
                                              "url":  "https://psdpos.paripurnasentosadigital.id/dl/pos-warkop-setup.exe"
                                          }
                   },
-    "pub_date":  "2026-12-09T07:23:42Z",
+    "pub_date":  "2026-12-09T08:52:37Z",
     "version":  "1.3.3",
-    "notes":  "Tandai pesanan sampai di meja, penanda menunggu di denah, dan laporan kecepatan tenant"
+    "notes":  "Tandai pesanan sampai, monitor pesanan menunggu, penanda di denah, dan laporan kecepatan tenant dan menu"
 }
