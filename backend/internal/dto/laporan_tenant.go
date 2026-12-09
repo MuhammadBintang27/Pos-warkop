@@ -140,6 +140,17 @@ type KecepatanTenant struct {
 	Telat        int     `json:"telat"`        // lebih lama dari batas, termasuk yang belum ditandai
 }
 
+type KecepatanMenu struct {
+	MenuID       int64   `json:"menuId"`
+	Nama         string  `json:"nama"`
+	Tenant       string  `json:"tenant"`
+	Item         int     `json:"item"`
+	Ditandai     int     `json:"ditandai"`
+	RataMenit    float64 `json:"rataMenit"`
+	TerlamaMenit float64 `json:"terlamaMenit"`
+	Telat        int     `json:"telat"`
+}
+
 type KecepatanMacet struct {
 	TenantID  int64     `json:"tenantId"`
 	Tenant    string    `json:"tenant"`
@@ -157,5 +168,6 @@ type KecepatanResponse struct {
 	Sampai string            `json:"sampai"`
 	Batas  int               `json:"batas"`
 	Baris  []KecepatanTenant `json:"baris"`
+	Menu   []KecepatanMenu   `json:"menu"`
 	Macet  []KecepatanMacet  `json:"macet"`
 }

@@ -100,6 +100,24 @@ type ItemResponse struct {
 	DiprosesAt *time.Time `json:"diprosesAt"`
 	// diisi saat tenant menekan Selesai (sudah diantar ke meja)
 	SiapAt *time.Time `json:"siapAt"`
+	// waktu tiket dikirim ke tenant; kosong pada item lama atau yang belum dikirim
+	DikirimAt *time.Time `json:"dikirimAt"`
+}
+
+// ItemMenunggu: item sudah dikirim ke tenant, belum ditandai sampai, pada bill yang masih terbuka.
+type ItemMenunggu struct {
+	ID         int64      `json:"id"`
+	PesananID  int64      `json:"pesananId"`
+	MejaNama   string     `json:"mejaNama"`
+	AtasNama   string     `json:"atasNama"`
+	TenantID   int64      `json:"tenantId"`
+	Tenant     string     `json:"tenant"`
+	Nama       string     `json:"nama"`
+	Opsi       string     `json:"opsi"`
+	Catatan    string     `json:"catatan"`
+	Qty        int        `json:"qty"`
+	DikirimAt  time.Time  `json:"dikirimAt"`
+	DiprosesAt *time.Time `json:"diprosesAt"`
 }
 
 type PembayaranResponse struct {

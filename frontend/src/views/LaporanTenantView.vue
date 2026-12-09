@@ -183,7 +183,7 @@ async function muatDetail() {
   detail.value = params && tenantId.value ? await get('/laporan/tenant/detail', { params: { ...params, tenantId: tenantId.value } }) : null
 }
 
-const kecepatan = ref({ baris: [], macet: [], batas: 10 })
+const kecepatan = ref({ baris: [], menu: [], macet: [], batas: 10 })
 const batas = ref(10)
 async function muatKecepatan() {
   const params = query()
@@ -568,6 +568,23 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
                 <Column header="Telat">
                   <template #body="{ data: b }">
                     <Tag v-if="b.telat" :value="`${b.telat} item`" severity="danger" />
+                    <span v-else class="redup">0</span>
+                  </template>
+                </Column>
+              </DataTable>
+            </section>
+            <section class="panel box">
+              <h3>Per menu <small class="redup">(terlama di atas)</small></h3>
+              <DataTable paginator :rows="10" :always-show-paginator="false" :value="kecepatan.menu" size="small" empty-message="Belum ada data">
+                <Column field="nama" header="Menu" />
+                <Column field="tenant" header="Tenant" />
+                <Column field="item" header="Porsi" />
+                <Column header="Rata-rata"><template #body="{ data: m }">{{ m.ditandai ? menit(m.rataMenit) : '—' }}</template></Column>
+                <Column header="Terlama"><template #body="{ data: m }">{{ m.ditandai ? menit(m.terlamaMenit) : '—' }}</template></Column>
+                <Column header="Ditandai"><template #body="{ data: m }">{{ m.ditandai }}/{{ m.item }}</template></Column>
+                <Column header="Telat">
+                  <template #body="{ data: m }">
+                    <Tag v-if="m.telat" :value="String(m.telat)" severity="danger" />
                     <span v-else class="redup">0</span>
                   </template>
                 </Column>

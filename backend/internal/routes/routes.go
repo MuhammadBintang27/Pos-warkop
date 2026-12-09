@@ -77,6 +77,7 @@ func RegisterMejaRoutes(r fiber.Router, h *controllers.MejaController) {
 }
 
 func RegisterPesananRoutes(r fiber.Router, h *controllers.PesananController, k *controllers.KasirController) {
+	r.Get("/monitor/pesanan", authed, middleware.Authorize(types.RolePelayan, types.RoleKasir, types.RoleOwner), h.Menunggu)
 	r.Post("/pesanan", authed, idem, h.Create)
 	r.Get("/pesanan/:id", authed, h.Get)
 	r.Post("/pesanan/:id/item", authed, idem, h.AddItem)

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useRun } from '@/composables/useRun'
@@ -22,6 +22,14 @@ const jam = (d) => new Date(d).toLocaleTimeString('id-ID', { hour: '2-digit', mi
 
 const p = computed(() => store.pesanan)
 const baris = computed(() => gabungTerkirim(p.value?.items ?? []))
+// lama sejak tiket dikirim ke tenant, untuk item yang belum ditandai sampai; null bila tidak diketahui (item lama)
+const kini = ref(Date.now())
+const timer = setInterval(() => (kini.value = Date.now()), 30000)
+onBeforeUnmount(() => clearInterval(timer))
+const umur = (i) => {
+  const t = (i.rows ?? [i]).filter((r) => !r.siapAt && r.dikirimAt).map((r) => Date.parse(r.dikirimAt))
+  return t.length ? Math.max(0, Math.floor((kini.value - Math.min(...t)) / 60000)) : null
+}
 const belumSampai = computed(() => p.value?.items.filter((i) => i.dikirim && !i.siapAt).length ?? 0)
 const tandaiSampai = (ids) => run(() => store.sampai(ids), 'Ditandai sudah sampai')
 const belumKirim = computed(() => p.value?.items.filter((i) => !i.dikirim).length ?? 0)
@@ -196,6 +204,7 @@ async function kirim() {
             <i :class="i.diprosesAt ? 'pi pi-hourglass proses' : 'pi pi-send'" />
           </button>
           <strong>{{ i.nama }}</strong>
+          <small v-if="i.dikirim && umur(i) !== null" class="umur" :class="{ telat: umur(i) >= 10 }">{{ umur(i) }}m</small>
           <small v-if="i.opsi">{{ i.opsi }}</small>
           <small v-if="i.catatan" class="note">“{{ i.catatan }}”</small>
         </span>
@@ -434,6 +443,14 @@ async function kirim() {
 .kirim.proses,
 .tandai .proses {
   color: var(--p-orange-500);
+}
+.umur {
+  flex: none;
+  font-weight: 700;
+  color: var(--p-orange-600);
+}
+.umur.telat {
+  color: var(--p-red-500);
 }
 .tandai {
   padding: 0;

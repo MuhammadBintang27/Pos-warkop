@@ -112,6 +112,14 @@ func (h *PesananController) Kirim(c *fiber.Ctx) error {
 	return utils.SendSuccess(c, fiber.StatusOK, "Pesanan dikirim ke dapur", res)
 }
 
+func (h *PesananController) Menunggu(c *fiber.Ctx) error {
+	res, err := h.svc.Menunggu(kid(c))
+	if err != nil {
+		return handleErr(c, err, "Menunggu error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Pesanan menunggu berhasil diambil", res)
+}
+
 func (h *PesananController) Sampai(c *fiber.Ctx) error {
 	id, err := utils.ParamID(c, "id")
 	if err != nil {

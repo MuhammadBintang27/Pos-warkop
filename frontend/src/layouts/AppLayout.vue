@@ -22,6 +22,7 @@ const NAV = [
   { label: 'Rekapan', icon: 'pi pi-chart-bar', to: '/tenant-saya/rekap', roles: ['tenant'] },
   { label: 'Kasir', icon: 'pi pi-shopping-cart', to: '/', roles: ['pelayan', 'kasir', 'owner'] },
   { label: 'Denah Meja', icon: 'pi pi-map', to: '/denah', roles: ['pelayan', 'kasir', 'owner'] },
+  { label: 'Monitor Pesanan', icon: 'pi pi-hourglass', to: '/monitor', roles: ['pelayan', 'kasir', 'owner'] },
   { label: 'Belum Tercetak', icon: 'pi pi-print', to: '/belum-tercetak', roles: ['pelayan', 'kasir', 'owner'], badge: 'cetak' },
   { label: 'Riwayat', icon: 'pi pi-history', to: '/riwayat', roles: ['pelayan', 'kasir', 'owner'] },
   { label: 'Ketersediaan', icon: 'pi pi-power-off', to: '/ketersediaan', roles: ['kasir', 'owner'] },
