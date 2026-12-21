@@ -38,7 +38,7 @@ func (s *LaporanService) Analitik(kid int64, dari, sampai, bagian string) (*dto.
 		out.Sebelumnya = ringkas(prev)
 		jalan = []langkah{s.kaburDaftar}
 	case "waktu":
-		jalan = []langkah{s.jamRamai, s.kategori, s.perTenant}
+		jalan = []langkah{s.jamRamai, s.kategori, s.perTenant, s.perMeja}
 	case "karyawan":
 		jalan = []langkah{s.karyawan}
 	case "kasbon":
@@ -239,6 +239,27 @@ func (s *LaporanService) perTenant(out *dto.AnalitikResponse, kid int64, from, t
 			return err
 		}
 		out.Tenant = append(out.Tenant, t)
+	}
+	return rows.Err()
+}
+
+func (s *LaporanService) perMeja(out *dto.AnalitikResponse, kid int64, from, to time.Time) error {
+	rows, err := s.db.Query(`SELECT COALESCE(m.nama,''), IF(p.meja_id IS NULL,'',COALESCE(a.nama,'Utama')), COUNT(*),
+		COALESCE(SUM((SELECT SUM(b.jumlah) FROM pembayaran b WHERE b.pesanan_id=p.id AND b.metode<>'kabur')),0)
+		FROM pesanan p JOIN shift sh ON sh.id=p.shift_id AND sh.buka_at>=? AND sh.buka_at<?
+		LEFT JOIN meja m ON m.id=p.meja_id LEFT JOIN area a ON a.id=m.area_id
+		WHERE p.klien_id=? AND p.status='lunas' GROUP BY p.meja_id, m.nama, a.nama ORDER BY 3 DESC, 4 DESC`, from, to, kid)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out.Meja = []dto.MejaTotal{}
+	for rows.Next() {
+		var m dto.MejaTotal
+		if err := rows.Scan(&m.Nama, &m.Area, &m.Bill, &m.Omzet); err != nil {
+			return err
+		}
+		out.Meja = append(out.Meja, m)
 	}
 	return rows.Err()
 }

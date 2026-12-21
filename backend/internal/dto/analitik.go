@@ -13,6 +13,7 @@ type AnalitikResponse struct {
 	JamRamai         []JamRamai        `json:"jamRamai"`
 	Kategori         []KategoriTotal   `json:"kategori"`
 	Tenant           []TenantTotal     `json:"tenant"`
+	Meja             []MejaTotal       `json:"meja"`
 	Karyawan         []KinerjaKaryawan `json:"karyawan"`
 	Kasbon           []KasbonUmur      `json:"kasbon"`
 	Stok             []StokNilai       `json:"stok"`
@@ -73,6 +74,14 @@ type TenantTotal struct {
 	Bill  int    `json:"bill"`
 	Qty   int    `json:"qty"`
 	Total int    `json:"total"` // sebelum diskon bill
+}
+
+// MejaTotal: bill lunas per meja; Nama kosong = bawa pulang.
+type MejaTotal struct {
+	Nama  string `json:"nama"`
+	Area  string `json:"area"`
+	Bill  int    `json:"bill"`
+	Omzet int    `json:"omzet"` // uang yang diterima (setelah diskon), tanpa bill kabur
 }
 
 type KinerjaKaryawan struct {

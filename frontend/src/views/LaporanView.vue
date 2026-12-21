@@ -41,7 +41,7 @@ const subtitle = computed(() => {
 // tiap tab hanya mengambil datanya sendiri, sekali per rentang tanggal; pindah tab berikutnya tidak memanggil server lagi
 const KUNCI = {
   ringkasan: ['tren', 'ringkasan', 'sebelumnya', 'sebelumnyaDari', 'sebelumnyaSampai'],
-  waktu: ['jamRamai', 'kategori', 'tenant'],
+  waktu: ['jamRamai', 'kategori', 'tenant', 'meja'],
   karyawan: ['karyawan'],
   kasbon: ['kasbon', 'stok'],
 }
@@ -146,6 +146,21 @@ const tenantChart = computed(() => {
     },
   }
 })
+// meja teramai: bawa pulang (nama kosong) tidak ikut peringkat meja
+const mejaRamai = computed(() => (an.value?.meja ?? []).filter((m) => m.nama))
+const bawaPulang = computed(() => (an.value?.meja ?? []).find((m) => !m.nama))
+const mejaChart = computed(() => {
+  const m = mejaRamai.value.slice(0, 10)
+  const w = warna()
+  return {
+    data: { labels: m.map((x) => x.nama), datasets: [{ label: 'Bill', data: m.map((x) => x.bill), backgroundColor: m.map((_, i) => PALET[i % PALET.length]), borderRadius: 6 }] },
+    options: opsiSumbu(w, {
+      indexAxis: 'y',
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.parsed.x} bill · ${rp(m[c.dataIndex].omzet)}` } } },
+      scales: { x: { ticks: { color: w.teks, precision: 0 }, grid: { color: w.garis } }, y: { ticks: { color: w.teks }, grid: { display: false } } },
+    }),
+  }
+})
 const totalTenant = computed(() => Math.max(1, (an.value?.tenant ?? []).reduce((s, x) => s + x.total, 0)))
 
 // ---------- jam ramai (heatmap hari x jam) ----------
@@ -212,6 +227,7 @@ async function excel() {
         { nama: 'Metode bayar', kolom: [{ header: 'Metode', key: 'metode' }, uang('Total', 'total')], baris: d.perMetode },
         { nama: 'Menu terlaris', kolom: [{ header: 'Menu', key: 'nama', lebar: 30 }, { header: 'Terjual', key: 'qty' }, uang('Nilai', 'total')], baris: d.terlaris },
         { nama: 'Tenant', kolom: [{ header: 'Tenant', key: 'nama', lebar: 24 }, { header: 'Bill', key: 'bill' }, { header: 'Item terjual', key: 'qty' }, uang('Penjualan', 'total')], baris: a.tenant },
+        { nama: 'Meja', kolom: [{ header: 'Meja', key: 'nama', lebar: 20 }, { header: 'Area', key: 'area', lebar: 16 }, { header: 'Bill', key: 'bill' }, uang('Omzet', 'omzet')], baris: (a.meja ?? []).map((m) => ({ ...m, nama: m.nama || 'Bawa pulang' })) },
         { nama: 'Kategori', kolom: [{ header: 'Kategori', key: 'nama', lebar: 24 }, { header: 'Terjual', key: 'qty' }, uang('Penjualan', 'total')], baris: a.kategori },
         {
           nama: 'Jam ramai',
@@ -360,6 +376,7 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
         <div class="stats">
           <StatCard icon="pi pi-clock" label="Jam tersibuk" :value="heat.jamTersibuk == null ? '—' : `${String(heat.jamTersibuk).padStart(2, '0')}:00`" />
           <StatCard icon="pi pi-calendar" label="Hari omzet tertinggi" :value="heat.hariTerbaik ?? '—'" />
+          <StatCard icon="pi pi-table" label="Meja teramai" :value="mejaRamai[0] ? `${mejaRamai[0].nama} · ${mejaRamai[0].bill} bill` : '—'" />
           <StatCard icon="pi pi-bolt" label="Puncak" :value="heat.puncak ? `${HARI[heat.puncak.hari]} ${String(heat.puncak.jam).padStart(2, '0')}:00 · ${heat.puncak.bill} bill` : '—'" />
         </div>
 
@@ -402,6 +419,27 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
               </Column>
             </DataTable>
             <small class="none">Nilai sebelum diskon bill.</small>
+          </section>
+        </div>
+
+        <div v-if="mejaRamai.length" class="two">
+          <section class="panel box">
+            <h3>Meja teramai</h3>
+            <Chart type="bar" :data="mejaChart.data" :options="mejaChart.options" class="chart" :style="{ height: Math.max(200, Math.min(10, mejaRamai.length) * 42) + 'px' }" />
+          </section>
+          <section class="panel box">
+            <h3>Rincian meja</h3>
+            <DataTable paginator :rows="10" :rows-per-page-options="[10, 25, 50]" :always-show-paginator="false" :value="mejaRamai" size="small">
+              <Column field="nama" header="Meja" />
+              <Column field="area" header="Area" />
+              <Column field="bill" header="Bill" sortable />
+              <Column field="omzet" header="Omzet" sortable><template #body="{ data: m }">{{ rp(m.omzet) }}</template></Column>
+              <Column header="Rata-rata / bill"><template #body="{ data: m }">{{ rp(Math.round(m.omzet / Math.max(1, m.bill))) }}</template></Column>
+            </DataTable>
+            <small class="none">
+              Bill lunas per meja, omzet setelah diskon dan tanpa bill kabur.
+              <template v-if="bawaPulang">Bawa pulang: {{ bawaPulang.bill }} bill · {{ rp(bawaPulang.omzet) }}.</template>
+            </small>
           </section>
         </div>
 
