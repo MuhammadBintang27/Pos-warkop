@@ -151,6 +151,22 @@ func (h *PesananController) SetDiskon(c *fiber.Ctx) error {
 	return utils.SendSuccess(c, fiber.StatusOK, "Diskon berhasil diatur", p)
 }
 
+func (h *PesananController) SetTamu(c *fiber.Ctx) error {
+	id, err := utils.ParamID(c, "id")
+	if err != nil {
+		return handleErr(c, err, "")
+	}
+	var req dto.TamuRequest
+	if err := middleware.ParseAndValidate(c, &req); err != nil {
+		return err
+	}
+	p, err := h.svc.SetTamu(kid(c), id, req)
+	if err != nil {
+		return handleErr(c, err, "SetTamu error")
+	}
+	return utils.SendSuccess(c, fiber.StatusOK, "Jumlah tamu disimpan", p)
+}
+
 func (h *PesananController) Batal(c *fiber.Ctx) error {
 	id, err := utils.ParamID(c, "id")
 	if err != nil {

@@ -114,6 +114,7 @@ type PesananRingkas struct {
 	AtasNama string    `json:"atasNama"`
 	Total    int       `json:"total"`
 	DibuatAt time.Time `json:"dibuatAt"`
+	JumlahOrang *int   `json:"jumlahOrang"`
 	// waktu kirim item tertua yang belum ditandai sampai; nil bila semua sudah sampai
 	TungguSejak *time.Time `json:"tungguSejak"`
 }

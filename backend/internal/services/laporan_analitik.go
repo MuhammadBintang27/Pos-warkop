@@ -38,7 +38,7 @@ func (s *LaporanService) Analitik(kid int64, dari, sampai, bagian string) (*dto.
 		out.Sebelumnya = ringkas(prev)
 		jalan = []langkah{s.kaburDaftar}
 	case "waktu":
-		jalan = []langkah{s.jamRamai, s.kategori, s.perTenant, s.perMeja}
+		jalan = []langkah{s.jamRamai, s.kategori, s.perTenant, s.perMeja, s.rombongan}
 	case "karyawan":
 		jalan = []langkah{s.karyawan}
 	case "kasbon":
@@ -54,6 +54,14 @@ func (s *LaporanService) Analitik(kid int64, dari, sampai, bagian string) (*dto.
 	return out, nil
 }
 
+// bill lunas yang bukan kabur, dan uang yang diterimanya; dipakai laporan tamu dan meja
+const (
+	bukanKaburSQL = `NOT EXISTS (SELECT 1 FROM pembayaran bk WHERE bk.pesanan_id=p.id AND bk.metode='kabur')`
+	bayarSQL      = `(SELECT COALESCE(SUM(b.jumlah),0) FROM pembayaran b WHERE b.pesanan_id=p.id)`
+	// kolom Tamu berurutan: tamu, bill diisi, bill meja, omzet bill diisi
+	tamuKolomSQL = `COALESCE(SUM(p.jumlah_orang),0), COUNT(p.jumlah_orang), COUNT(*), COALESCE(SUM(IF(p.jumlah_orang IS NULL,0,` + bayarSQL + `)),0)`
+)
+
 func ringkas(tren []dto.TrenHari) dto.RingkasanPeriode {
 	var r dto.RingkasanPeriode
 	for _, t := range tren {
@@ -64,9 +72,16 @@ func ringkas(tren []dto.TrenHari) dto.RingkasanPeriode {
 		r.LabaKotor += t.LabaKotor
 		r.LabaBersih += t.LabaBersih
 		r.Kabur += t.Kabur
+		r.Tamu.Tamu += t.Tamu.Tamu
+		r.BillTamu += t.BillTamu
+		r.BillMeja += t.BillMeja
+		r.OmzetTamu += t.OmzetTamu
 	}
 	if r.Transaksi > 0 {
 		r.RataRata = r.Omzet / r.Transaksi
+	}
+	if r.Tamu.Tamu > 0 {
+		r.BelanjaPerOrang = r.OmzetTamu / r.Tamu.Tamu
 	}
 	return r
 }
@@ -158,18 +173,24 @@ func (s *LaporanService) tren(kid int64, from, to time.Time) ([]dto.TrenHari, er
 	if err != nil {
 		return nil, err
 	}
+	tamu, err := s.perTanggal(`SELECT DATE(sh.buka_at), `+tamuKolomSQL+` FROM pesanan p JOIN shift sh ON sh.id=p.shift_id
+		WHERE p.klien_id=? AND p.status='lunas' AND p.meja_id IS NOT NULL AND `+bukanKaburSQL+` AND sh.buka_at>=? AND sh.buka_at<? GROUP BY 1`, kid, from, to)
+	if err != nil {
+		return nil, err
+	}
 	gaji, err := s.perTanggal(`SELECT DATE(dibayar_at), SUM(pokok+tunjangan+bonus-potongan) FROM gaji_slip
 		WHERE klien_id=? AND status='dibayar' AND dibayar_at>=? AND dibayar_at<? GROUP BY 1`, kid, from, to)
 	if err != nil {
 		return nil, err
 	}
 
-	nilai := func(m map[string][]float64, k string) float64 {
+	nilaiKe := func(m map[string][]float64, k string, i int) float64 {
 		if v := m[k]; v != nil {
-			return v[0]
+			return v[i]
 		}
 		return 0
 	}
+	nilai := func(m map[string][]float64, k string) float64 { return nilaiKe(m, k, 0) }
 	out := []dto.TrenHari{}
 	for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
 		k := d.Format(dateLayout)
@@ -178,6 +199,8 @@ func (s *LaporanService) tren(kid int64, from, to time.Time) ([]dto.TrenHari, er
 			HPP:   bulat(nilai(hpp, k) + nilai(susut, k)),
 			Biaya: bulat(nilai(biaya, k) + nilai(gaji, k)),
 			Kabur: bulat(nilai(kabur, k)),
+			Tamu: dto.Tamu{Tamu: bulat(nilaiKe(tamu, k, 0)), BillTamu: bulat(nilaiKe(tamu, k, 1)),
+				BillMeja: bulat(nilaiKe(tamu, k, 2)), OmzetTamu: bulat(nilaiKe(tamu, k, 3))},
 		}
 		t.LabaKotor = t.Pendapatan - t.HPP
 		t.LabaBersih = t.LabaKotor - t.Biaya - t.Kabur
@@ -188,7 +211,7 @@ func (s *LaporanService) tren(kid int64, from, to time.Time) ([]dto.TrenHari, er
 
 func (s *LaporanService) jamRamai(out *dto.AnalitikResponse, kid int64, from, to time.Time) error {
 	rows, err := s.db.Query(`SELECT WEEKDAY(p.lunas_at), HOUR(p.lunas_at), COUNT(*),
-		COALESCE(SUM((SELECT SUM(b.jumlah) FROM pembayaran b WHERE b.pesanan_id=p.id)),0)
+		COALESCE(SUM((SELECT SUM(b.jumlah) FROM pembayaran b WHERE b.pesanan_id=p.id)),0), COALESCE(SUM(p.jumlah_orang),0)
 		FROM pesanan p JOIN shift sh ON sh.id=p.shift_id AND sh.buka_at>=? AND sh.buka_at<?
 		WHERE p.klien_id=? AND p.status='lunas' GROUP BY 1,2`, from, to, kid)
 	if err != nil {
@@ -198,7 +221,7 @@ func (s *LaporanService) jamRamai(out *dto.AnalitikResponse, kid int64, from, to
 	out.JamRamai = []dto.JamRamai{}
 	for rows.Next() {
 		var j dto.JamRamai
-		if err := rows.Scan(&j.Hari, &j.Jam, &j.Bill, &j.Omzet); err != nil {
+		if err := rows.Scan(&j.Hari, &j.Jam, &j.Bill, &j.Omzet, &j.Tamu); err != nil {
 			return err
 		}
 		out.JamRamai = append(out.JamRamai, j)
@@ -245,21 +268,47 @@ func (s *LaporanService) perTenant(out *dto.AnalitikResponse, kid int64, from, t
 
 func (s *LaporanService) perMeja(out *dto.AnalitikResponse, kid int64, from, to time.Time) error {
 	rows, err := s.db.Query(`SELECT COALESCE(m.nama,''), IF(p.meja_id IS NULL,'',COALESCE(a.nama,'Utama')), COUNT(*),
-		COALESCE(SUM((SELECT SUM(b.jumlah) FROM pembayaran b WHERE b.pesanan_id=p.id AND b.metode<>'kabur')),0)
+		COALESCE(SUM(`+bayarSQL+`),0), `+tamuKolomSQL+`
 		FROM pesanan p JOIN shift sh ON sh.id=p.shift_id AND sh.buka_at>=? AND sh.buka_at<?
 		LEFT JOIN meja m ON m.id=p.meja_id LEFT JOIN area a ON a.id=m.area_id
-		WHERE p.klien_id=? AND p.status='lunas' GROUP BY p.meja_id, m.nama, a.nama ORDER BY 3 DESC, 4 DESC`, from, to, kid)
+		WHERE p.klien_id=? AND p.status='lunas' AND `+bukanKaburSQL+` GROUP BY p.meja_id, m.nama, a.nama ORDER BY 3 DESC, 4 DESC`, from, to, kid)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out.Meja = []dto.MejaTotal{}
+	defer func() { // bawa pulang tidak punya tamu
+		for i := range out.Meja {
+			if out.Meja[i].Nama == "" {
+				out.Meja[i].Tamu = dto.Tamu{}
+			}
+		}
+	}()
 	for rows.Next() {
 		var m dto.MejaTotal
-		if err := rows.Scan(&m.Nama, &m.Area, &m.Bill, &m.Omzet); err != nil {
+		if err := rows.Scan(&m.Nama, &m.Area, &m.Bill, &m.Omzet, &m.Tamu.Tamu, &m.BillTamu, &m.BillMeja, &m.OmzetTamu); err != nil {
 			return err
 		}
 		out.Meja = append(out.Meja, m)
+	}
+	return rows.Err()
+}
+
+func (s *LaporanService) rombongan(out *dto.AnalitikResponse, kid int64, from, to time.Time) error {
+	rows, err := s.db.Query(`SELECT p.jumlah_orang, COUNT(*) FROM pesanan p JOIN shift sh ON sh.id=p.shift_id AND sh.buka_at>=? AND sh.buka_at<?
+		WHERE p.klien_id=? AND p.status='lunas' AND p.meja_id IS NOT NULL AND p.jumlah_orang IS NOT NULL AND `+bukanKaburSQL+`
+		GROUP BY 1 ORDER BY 1`, from, to, kid)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out.Rombongan = []dto.Rombongan{}
+	for rows.Next() {
+		var r dto.Rombongan
+		if err := rows.Scan(&r.Orang, &r.Bill); err != nil {
+			return err
+		}
+		out.Rombongan = append(out.Rombongan, r)
 	}
 	return rows.Err()
 }
@@ -294,7 +343,8 @@ func (s *LaporanService) perUser(q string, args ...any) (map[int64][]int, error)
 
 func (s *LaporanService) karyawan(out *dto.AnalitikResponse, kid int64, from, to time.Time) error {
 	lunasDalam := `FROM pesanan p JOIN shift sh ON sh.id=p.shift_id AND sh.buka_at>=? AND sh.buka_at<? WHERE p.klien_id=? AND p.status='lunas'`
-	dibuat, err := s.perUser(`SELECT p.dibuat_oleh, COUNT(*), COALESCE(SUM((SELECT SUM(harga*qty) FROM pesanan_item WHERE pesanan_id=p.id) - p.diskon),0) `+
+	dibuat, err := s.perUser(`SELECT p.dibuat_oleh, COUNT(*), COALESCE(SUM((SELECT SUM(harga*qty) FROM pesanan_item WHERE pesanan_id=p.id) - p.diskon),0),
+		SUM(p.meja_id IS NOT NULL), COUNT(p.jumlah_orang) `+
 		lunasDalam+` GROUP BY 1`, from, to, kid)
 	if err != nil {
 		return err
@@ -339,6 +389,7 @@ func (s *LaporanService) karyawan(out *dto.AnalitikResponse, kid int64, from, to
 		}
 		id := k.UserID
 		k.BillDibuat, k.NilaiDibuat = ambil(dibuat, id, 0), ambil(dibuat, id, 1)
+		k.BillMeja, k.BillTamu = ambil(dibuat, id, 2), ambil(dibuat, id, 3)
 		k.BillDibayar, k.NilaiDibayar = ambil(dibayar, id, 0), ambil(dibayar, id, 1)
 		k.Diskon = ambil(diskon, id, 0)
 		k.BatalQty, k.BatalNilai = ambil(batal, id, 0), ambil(batal, id, 1)

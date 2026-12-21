@@ -46,7 +46,7 @@ const NAV = [
     roles: ['owner'],
     children: [
       { label: 'Ringkasan & Tren', to: '/laporan' },
-      { label: 'Kategori, Tenant & Jam', to: '/laporan/waktu' },
+      { label: 'Pola Penjualan', to: '/laporan/waktu' },
       { label: 'Kinerja Karyawan', to: '/laporan/karyawan' },
       { label: 'Kasbon & Stok', to: '/laporan/kasbon' },
       { label: 'Riwayat Shift', to: '/laporan/shift' },

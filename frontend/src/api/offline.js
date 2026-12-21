@@ -75,7 +75,7 @@ function simpanPesanan(p) {
     for (const m of d.meja) m.pesanan = m.pesanan.filter((x) => x.id !== p.id)
     d.takeaway = d.takeaway.filter((x) => x.id !== p.id)
     if (p.status === 'open' && p.items.length) {
-      const r = { id: p.id, atasNama: p.atasNama, total: p.total, dibuatAt: p.dibuatAt }
+      const r = { id: p.id, atasNama: p.atasNama, total: p.total, dibuatAt: p.dibuatAt, jumlahOrang: p.jumlahOrang ?? null }
       const meja = p.mejaId && d.meja.find((m) => m.id === p.mejaId)
       if (meja) meja.pesanan.push(r)
       else if (!p.mejaId) d.takeaway.push(r)
@@ -205,6 +205,7 @@ const RUTE = [
     if (meja?.pesanan.length) return ambil(meja.pesanan[0].id) // seperti server: meja terisi memakai bill yang ada
     const p = {
       id: sementara(), mejaId: b.mejaId ?? null, mejaNama: meja?.nama ?? '', atasNama: (b.atasNama ?? '').trim(),
+      jumlahOrang: meja ? (b.jumlahOrang ?? null) : null,
       status: 'open', diskon: 0, subtotal: 0, total: 0, dibuatAt: new Date().toISOString(), lunasAt: null,
       items: [], pembayaran: [], pembatalan: [],
     }
@@ -225,6 +226,13 @@ const RUTE = [
       harga, qty: b.qty, opsi, catatan: (b.catatan ?? '').trim(),
     })
     if (it.id < 0) Object.assign(e, { item: it.id, cocok: kunciItem(it) })
+    return simpanPesanan(p)
+  }, true],
+
+  ['put', /^\/pesanan\/(-?\d+)\/tamu$/, (id, b) => {
+    const p = bukaOpen(id)
+    if (!p.mejaId) gagal('Jumlah tamu hanya untuk bill meja')
+    p.jumlahOrang = b.jumlahOrang ?? null
     return simpanPesanan(p)
   }, true],
 

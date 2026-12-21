@@ -44,6 +44,21 @@ const saudara = computed(() => {
 })
 const gantiBill = (id) => run(() => store.bukaPesanan(id))
 
+// jumlah tamu (opsional), hanya bill meja; ditanyakan selama keranjang masih kosong
+const ANGKA_TAMU = [1, 2, 3, 4, 5, 6, 7]
+const bisaTamu = computed(() => !!aktif.value?.mejaId && (!p.value || p.value.status === 'open'))
+const tanyaTamu = computed(() => bisaTamu.value && !p.value?.items.length && aktif.value.jumlahOrang == null)
+const popTamu = ref()
+const tamuLain = ref(null)
+const bukaTamu = (e) => {
+  tamuLain.value = aktif.value.jumlahOrang >= 8 ? aktif.value.jumlahOrang : null
+  popTamu.value.toggle(e)
+}
+async function setTamu(n) {
+  popTamu.value?.hide()
+  await run(() => store.setTamu(n))
+}
+
 const diskon = ref(0)
 watch(() => p.value?.diskon, (v) => (diskon.value = v ?? 0), { immediate: true })
 
@@ -125,6 +140,28 @@ async function kirim() {
       <strong>{{ judul }}</strong>
       <Tag :value="`${jumlahItem} item`" severity="secondary" />
       <span v-if="aktif?.atasNama" class="nama">{{ aktif.atasNama }}</span>
+      <button
+        v-if="bisaTamu"
+        class="tamu"
+        :class="{ isi: aktif.jumlahOrang != null }"
+        :aria-label="aktif.jumlahOrang != null ? `${aktif.jumlahOrang} tamu, ubah` : 'Isi jumlah tamu'"
+        @click="bukaTamu"
+      >
+        <i class="pi pi-users" />{{ aktif.jumlahOrang ?? '–' }}
+      </button>
+      <Popover ref="popTamu">
+        <div class="pop-tamu">
+          <strong>Jumlah tamu</strong>
+          <div class="angka">
+            <button v-for="n in ANGKA_TAMU" :key="n" class="n" :class="{ on: aktif?.jumlahOrang === n }" @click="setTamu(n)">{{ n }}</button>
+          </div>
+          <div class="lain">
+            <InputNumber v-model="tamuLain" :min="8" :max="99" placeholder="8 atau lebih"  fluid @keyup.enter="tamuLain && setTamu(tamuLain)" />
+            <Button label="Simpan" size="small" :disabled="!tamuLain" @click="setTamu(tamuLain)" />
+          </div>
+          <Button v-if="aktif?.jumlahOrang != null" label="Kosongkan" text size="small" severity="danger" @click="setTamu(null)" />
+        </div>
+      </Popover>
       <span class="kanan">
         <Button
           v-if="p && auth.isKasir && p.status !== 'gantung'"
@@ -179,6 +216,13 @@ async function kirim() {
       </span>
     </div>
 
+    <div v-if="tanyaTamu" class="tanya-tamu">
+      <span>Berapa orang? <small>(boleh dilewati)</small></span>
+      <div class="angka">
+        <button v-for="n in ANGKA_TAMU" :key="n" class="n" @click="setTamu(n)">{{ n }}</button>
+        <button class="n" aria-label="8 orang atau lebih" @click="bukaTamu">8+</button>
+      </div>
+    </div>
     <div v-if="!aktif" class="empty">
       <i class="pi pi-table" />
       <strong>Belum ada meja dipilih</strong>
@@ -334,6 +378,73 @@ async function kirim() {
 }
 .head .pi-shopping-cart {
   color: var(--accent-text);
+}
+.tamu {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px dashed var(--p-content-border-color);
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--p-text-muted-color);
+  cursor: pointer;
+}
+.tamu.isi {
+  border: 1px solid var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+  color: var(--accent-text);
+}
+.tanya-tamu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--p-content-border-color);
+  background: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+  font-weight: 600;
+}
+.tanya-tamu small {
+  font-weight: 400;
+  color: var(--p-text-muted-color);
+}
+.angka {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+.pop-tamu .angka {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.n {
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 10px;
+  background: var(--p-content-background);
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+.n:hover,
+.n.on {
+  border-color: var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 15%, var(--p-content-background));
+}
+.pop-tamu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 15rem;
+}
+.lain {
+  display: flex;
+  gap: 6px;
 }
 .nama {
   color: var(--p-text-muted-color);

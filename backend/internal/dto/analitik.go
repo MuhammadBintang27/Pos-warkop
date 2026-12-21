@@ -14,6 +14,7 @@ type AnalitikResponse struct {
 	Kategori         []KategoriTotal   `json:"kategori"`
 	Tenant           []TenantTotal     `json:"tenant"`
 	Meja             []MejaTotal       `json:"meja"`
+	Rombongan        []Rombongan       `json:"rombongan"`
 	Karyawan         []KinerjaKaryawan `json:"karyawan"`
 	Kasbon           []KasbonUmur      `json:"kasbon"`
 	Stok             []StokNilai       `json:"stok"`
@@ -42,6 +43,16 @@ type RingkasanPeriode struct {
 	LabaKotor  int `json:"labaKotor"`
 	LabaBersih int `json:"labaBersih"`
 	Kabur      int `json:"kabur"` // kerugian bill kabur, sudah dikurangkan dari laba bersih
+	Tamu
+	BelanjaPerOrang int `json:"belanjaPerOrang"` // omzet bill yang tamunya diisi / tamu
+}
+
+// Tamu: bill meja lunas tanpa bill kabur. Isian tamu opsional, jadi BillTamu menunjukkan cakupannya.
+type Tamu struct {
+	Tamu      int `json:"tamu"`
+	BillTamu  int `json:"billTamu"`  // bill meja yang tamunya diisi
+	BillMeja  int `json:"billMeja"`  // semua bill meja
+	OmzetTamu int `json:"omzetTamu"` // omzet bill yang tamunya diisi
 }
 
 type TrenHari struct {
@@ -54,6 +65,7 @@ type TrenHari struct {
 	LabaKotor  int    `json:"labaKotor"`
 	Kabur      int    `json:"kabur"`
 	LabaBersih int    `json:"labaBersih"`
+	Tamu
 }
 
 type JamRamai struct {
@@ -61,6 +73,13 @@ type JamRamai struct {
 	Jam   int `json:"jam"`
 	Bill  int `json:"bill"`
 	Omzet int `json:"omzet"`
+	Tamu  int `json:"tamu"`
+}
+
+// Rombongan: berapa bill meja dengan jumlah tamu tertentu.
+type Rombongan struct {
+	Orang int `json:"orang"`
+	Bill  int `json:"bill"`
 }
 
 type KategoriTotal struct {
@@ -81,7 +100,8 @@ type MejaTotal struct {
 	Nama  string `json:"nama"`
 	Area  string `json:"area"`
 	Bill  int    `json:"bill"`
-	Omzet int    `json:"omzet"` // uang yang diterima (setelah diskon), tanpa bill kabur
+	Omzet int    `json:"omzet"` // uang yang diterima (setelah diskon)
+	Tamu
 }
 
 type KinerjaKaryawan struct {
@@ -97,6 +117,8 @@ type KinerjaKaryawan struct {
 	BatalNilai   int    `json:"batalNilai"`
 	Shift        int    `json:"shift"`
 	SelisihKas   int    `json:"selisihKas"` // kas dihitung - kas sistem, total shift yang dia buka
+	BillMeja     int    `json:"billMeja"`   // bill meja lunas yang dia buat
+	BillTamu     int    `json:"billTamu"`   // yang jumlah tamunya diisi
 }
 
 type KasbonUmur struct {

@@ -86,6 +86,7 @@ func RegisterPesananRoutes(r fiber.Router, h *controllers.PesananController, k *
 	r.Post("/pesanan/:id/kirim", authed, idem, h.Kirim)
 	r.Post("/pesanan/:id/pindah", authed, idem, h.Pindah)
 	r.Post("/pesanan/:id/sampai", authed, middleware.Authorize(types.RolePelayan, types.RoleKasir, types.RoleOwner), h.Sampai)
+	r.Put("/pesanan/:id/tamu", authed, h.SetTamu)
 	r.Put("/pesanan/:id/diskon", authed, kasir, middleware.Audit("Diskon bill"), h.SetDiskon)
 	r.Post("/pesanan/:id/batal", authed, kasir, idem, middleware.Audit("Batal bill"), h.Batal)
 	r.Post("/pesanan/:id/item/:itemId/batal", authed, kasir, idem, middleware.Audit("Batal item"), h.BatalItem)

@@ -7,8 +7,14 @@ import (
 )
 
 type CreatePesananRequest struct {
-	MejaID   *int64 `json:"mejaId"`
-	AtasNama string `json:"atasNama" validate:"max=100"`
+	MejaID      *int64 `json:"mejaId"`
+	AtasNama    string `json:"atasNama" validate:"max=100"`
+	JumlahOrang *int   `json:"jumlahOrang" validate:"omitempty,min=1,max=99"`
+}
+
+// TamuRequest: jumlah tamu di meja; null mengosongkan.
+type TamuRequest struct {
+	JumlahOrang *int `json:"jumlahOrang" validate:"omitempty,min=1,max=99"`
 }
 
 type AddItemRequest struct {
@@ -141,6 +147,7 @@ type PesananResponse struct {
 	LunasAt        *time.Time           `json:"lunasAt"`
 	GantungAt      *time.Time           `json:"gantungAt"`
 	GantungCatatan string               `json:"gantungCatatan"`
+	JumlahOrang    *int                 `json:"jumlahOrang"`
 	Kasir          string               `json:"kasir,omitempty"`
 	Items          []ItemResponse       `json:"items"`
 	Pembayaran     []PembayaranResponse `json:"pembayaran"`

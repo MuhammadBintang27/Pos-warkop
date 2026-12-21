@@ -27,6 +27,7 @@ var kolomBaru = []struct{ tabel, kolom, definisi string }{
 	{"pesanan", "gantung_at", "DATETIME NULL AFTER diskon"},
 	{"pesanan", "gantung_catatan", "VARCHAR(100) NOT NULL DEFAULT '' AFTER gantung_at"},
 	{"pesanan", "gantung_oleh", "BIGINT NULL AFTER gantung_catatan"},
+	{"pesanan", "jumlah_orang", "INT NULL AFTER gantung_oleh"},
 	// klien yang memakai server lokal: transaksinya hanya diterima lewat sinkron, master tetap diubah di cloud
 	{"klien", "mode_lokal", "TINYINT(1) NOT NULL DEFAULT 0"},
 	{"klien", "sinkron_token", "VARCHAR(64) NULL"},

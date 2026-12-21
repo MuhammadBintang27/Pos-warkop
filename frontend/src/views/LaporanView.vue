@@ -17,7 +17,7 @@ const PRESET = [
 ]
 const MODE = [
   { label: 'Ringkasan & Tren', value: 'ringkasan', icon: 'pi pi-chart-line' },
-  { label: 'Kategori, Tenant & Jam', value: 'waktu', icon: 'pi pi-th-large' },
+  { label: 'Pola Penjualan', value: 'waktu', icon: 'pi pi-th-large' },
   { label: 'Kinerja Karyawan', value: 'karyawan', icon: 'pi pi-users' },
   { label: 'Kasbon & Stok', value: 'kasbon', icon: 'pi pi-book' },
 ]
@@ -41,7 +41,7 @@ const subtitle = computed(() => {
 // tiap tab hanya mengambil datanya sendiri, sekali per rentang tanggal; pindah tab berikutnya tidak memanggil server lagi
 const KUNCI = {
   ringkasan: ['tren', 'ringkasan', 'sebelumnya', 'sebelumnyaDari', 'sebelumnyaSampai'],
-  waktu: ['jamRamai', 'kategori', 'tenant', 'meja'],
+  waktu: ['jamRamai', 'kategori', 'tenant', 'meja', 'rombongan'],
   karyawan: ['karyawan'],
   kasbon: ['kasbon', 'stok'],
 }
@@ -88,6 +88,7 @@ function delta(k) {
   return Math.round(((a - b) / Math.abs(b)) * 100)
 }
 const r = computed(() => an.value?.ringkasan ?? {})
+const persen = (a, b) => Math.round((a / Math.max(1, b)) * 100)
 
 // ---------- grafik ----------
 const trenChart = computed(() => {
@@ -161,17 +162,32 @@ const mejaChart = computed(() => {
     }),
   }
 })
+// ukuran rombongan dikelompokkan: 1, 2, 3–4, 5–6, 7+
+const rombongan = computed(() => {
+  const r = an.value?.rombongan ?? []
+  const total = r.reduce((s, x) => s + x.bill, 0)
+  const grup = [['1 orang', 1, 1], ['2 orang', 2, 2], ['3–4 orang', 3, 4], ['5–6 orang', 5, 6], ['7+ orang', 7, Infinity]]
+  return total
+    ? grup.map(([label, a, b]) => {
+        const bill = r.filter((x) => x.orang >= a && x.orang <= b).reduce((s, x) => s + x.bill, 0)
+        return { label, bill, persen: persen(bill, total) }
+      })
+    : []
+})
 const totalTenant = computed(() => Math.max(1, (an.value?.tenant ?? []).reduce((s, x) => s + x.total, 0)))
 
 // ---------- jam ramai (heatmap hari x jam) ----------
+const ukurHeat = ref('bill')
+const UKUR_HEAT = [{ label: 'Bill', value: 'bill' }, { label: 'Tamu', value: 'tamu' }]
 const heat = computed(() => {
   const j = an.value?.jamRamai ?? []
+  const u = ukurHeat.value
   const sel = Object.fromEntries(j.map((x) => [`${x.hari}-${x.jam}`, x]))
   const jamAda = j.map((x) => x.jam)
   const dari = jamAda.length ? Math.min(...jamAda) : 8
   const sampai = jamAda.length ? Math.max(...jamAda) : 22
   const jam = Array.from({ length: sampai - dari + 1 }, (_, i) => dari + i)
-  const maks = Math.max(1, ...j.map((x) => x.bill))
+  const maks = Math.max(1, ...j.map((x) => x[u]))
   const puncak = [...j].sort((a, b) => b.bill - a.bill)[0]
   const perJam = jam.map((h) => j.filter((x) => x.jam === h).reduce((s, x) => s + x.bill, 0))
   const jamTersibuk = perJam.length ? jam[perJam.indexOf(Math.max(...perJam))] : null
@@ -182,7 +198,7 @@ const heat = computed(() => {
 const isiSel = (d, h) => heat.value.sel[`${d}-${h}`]
 const gayaSel = (d, h) => {
   const c = isiSel(d, h)
-  return c ? { background: `color-mix(in srgb, var(--p-primary-color) ${Math.round(12 + (c.bill / heat.value.maks) * 88)}%, transparent)` } : {}
+  return c?.[ukurHeat.value] ? { background: `color-mix(in srgb, var(--p-primary-color) ${Math.round(12 + (c[ukurHeat.value] / heat.value.maks) * 88)}%, transparent)` } : {}
 }
 
 // ---------- kasbon & stok ----------
@@ -215,6 +231,8 @@ async function excel() {
             { k: 'HPP + susut', a: a.ringkasan.hpp, b: a.sebelumnya.hpp },
             { k: 'Laba kotor', a: a.ringkasan.labaKotor, b: a.sebelumnya.labaKotor },
             { k: 'Laba bersih', a: a.ringkasan.labaBersih, b: a.sebelumnya.labaBersih },
+            { k: 'Tamu tercatat (orang)', a: a.ringkasan.tamu, b: a.sebelumnya.tamu },
+            { k: 'Belanja per orang', a: a.ringkasan.belanjaPerOrang, b: a.sebelumnya.belanjaPerOrang },
             { k: 'Diskon', a: d.diskon },
             { k: 'Pengeluaran (uang keluar)', a: d.pengeluaran },
           ],
@@ -227,7 +245,7 @@ async function excel() {
         { nama: 'Metode bayar', kolom: [{ header: 'Metode', key: 'metode' }, uang('Total', 'total')], baris: d.perMetode },
         { nama: 'Menu terlaris', kolom: [{ header: 'Menu', key: 'nama', lebar: 30 }, { header: 'Terjual', key: 'qty' }, uang('Nilai', 'total')], baris: d.terlaris },
         { nama: 'Tenant', kolom: [{ header: 'Tenant', key: 'nama', lebar: 24 }, { header: 'Bill', key: 'bill' }, { header: 'Item terjual', key: 'qty' }, uang('Penjualan', 'total')], baris: a.tenant },
-        { nama: 'Meja', kolom: [{ header: 'Meja', key: 'nama', lebar: 20 }, { header: 'Area', key: 'area', lebar: 16 }, { header: 'Bill', key: 'bill' }, uang('Omzet', 'omzet')], baris: (a.meja ?? []).map((m) => ({ ...m, nama: m.nama || 'Bawa pulang' })) },
+        { nama: 'Meja', kolom: [{ header: 'Meja', key: 'nama', lebar: 20 }, { header: 'Area', key: 'area', lebar: 16 }, { header: 'Bill', key: 'bill' }, uang('Omzet', 'omzet'), { header: 'Tamu tercatat', key: 'tamu' }, { header: 'Bill diisi tamu', key: 'billTamu' }], baris: (a.meja ?? []).map((m) => ({ ...m, nama: m.nama || 'Bawa pulang' })) },
         { nama: 'Kategori', kolom: [{ header: 'Kategori', key: 'nama', lebar: 24 }, { header: 'Terjual', key: 'qty' }, uang('Penjualan', 'total')], baris: a.kategori },
         {
           nama: 'Jam ramai',
@@ -240,6 +258,7 @@ async function excel() {
             { header: 'Nama', key: 'nama', lebar: 22 }, { header: 'Role', key: 'role' }, { header: 'Bill dibuat', key: 'billDibuat' }, uang('Nilai dibuat', 'nilaiDibuat'),
             { header: 'Bill dibayar', key: 'billDibayar' }, uang('Uang diterima', 'nilaiDibayar'), uang('Diskon', 'diskon'), { header: 'Item batal', key: 'batalQty' },
             uang('Nilai batal', 'batalNilai'), { header: 'Shift', key: 'shift' }, uang('Selisih kas', 'selisihKas'),
+            { header: 'Bill meja', key: 'billMeja' }, { header: 'Bill diisi tamu', key: 'billTamu' },
           ],
           baris: a.karyawan,
         },
@@ -294,8 +313,13 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
           <StatCard icon="pi pi-check-circle" label="Laba bersih" :value="rp(r.labaBersih)" :delta="delta('labaBersih')" />
           <StatCard icon="pi pi-arrow-up-right" label="Pengeluaran" :value="rp(data.pengeluaran)" />
           <StatCard icon="pi pi-user-minus" label="Kerugian kabur" :value="rp(r.kabur)" />
+          <StatCard icon="pi pi-users" label="Tamu tercatat" :value="String(r.tamu ?? 0)" :delta="delta('tamu')" />
+          <StatCard icon="pi pi-user" label="Belanja / orang" :value="r.tamu ? rp(r.belanjaPerOrang) : '—'" :delta="delta('belanjaPerOrang')" />
         </div>
-        <small class="none">Dibanding {{ an.sebelumnyaDari }} s/d {{ an.sebelumnyaSampai }}. Laba memakai rumus yang sama dengan halaman Laba Rugi.</small>
+        <small class="none">
+          Dibanding {{ an.sebelumnyaDari }} s/d {{ an.sebelumnyaSampai }}. Laba memakai rumus yang sama dengan halaman Laba Rugi.
+          Jumlah tamu diisi di {{ r.billTamu ?? 0 }} dari {{ r.billMeja ?? 0 }} bill meja ({{ persen(r.billTamu, r.billMeja) }}%); belanja per orang hanya dari bill yang diisi.
+        </small>
 
         <section class="panel box">
           <h3>Tren omzet dan laba</h3>
@@ -381,7 +405,10 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
         </div>
 
         <section class="panel box">
-          <h3>Jam ramai</h3>
+          <div class="judul-baris">
+            <h3>Jam ramai</h3>
+            <SelectButton v-model="ukurHeat" :options="UKUR_HEAT" option-label="label" option-value="value" :allow-empty="false" size="small" />
+          </div>
           <p v-if="!an.jamRamai.length" class="none">Belum ada transaksi.</p>
           <div v-else class="heat-wrap">
             <div class="heat" :style="{ gridTemplateColumns: `64px repeat(${heat.jam.length}, minmax(26px, 1fr))` }">
@@ -394,12 +421,15 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
                   :key="d + '-' + h"
                   class="sel"
                   :style="gayaSel(d, h)"
-                  :title="isiSel(d, h) ? `${nama} ${h}:00 · ${isiSel(d, h).bill} bill · ${rp(isiSel(d, h).omzet)}` : `${nama} ${h}:00 · sepi`"
-                >{{ isiSel(d, h)?.bill || '' }}</span>
+                  :title="isiSel(d, h) ? `${nama} ${h}:00 · ${isiSel(d, h).bill} bill · ${isiSel(d, h).tamu} tamu tercatat · ${rp(isiSel(d, h).omzet)}` : `${nama} ${h}:00 · sepi`"
+                >{{ isiSel(d, h)?.[ukurHeat] || '' }}</span>
               </template>
             </div>
           </div>
-          <small class="none">Angka = jumlah bill lunas pada jam itu, menurut jam pembayaran. Makin pekat makin ramai.</small>
+          <small class="none">
+            Angka = jumlah {{ ukurHeat === 'tamu' ? 'tamu tercatat' : 'bill lunas' }} pada jam itu, menurut jam pembayaran. Makin pekat makin ramai.
+            <template v-if="ukurHeat === 'tamu'">Hanya dari bill meja yang jumlah tamunya diisi.</template>
+          </small>
         </section>
 
         <div class="two">
@@ -435,13 +465,28 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
               <Column field="bill" header="Bill" sortable />
               <Column field="omzet" header="Omzet" sortable><template #body="{ data: m }">{{ rp(m.omzet) }}</template></Column>
               <Column header="Rata-rata / bill"><template #body="{ data: m }">{{ rp(Math.round(m.omzet / Math.max(1, m.bill))) }}</template></Column>
+              <Column field="tamu" header="Tamu" sortable><template #body="{ data: m }">{{ m.billTamu ? m.tamu : '—' }}</template></Column>
+              <Column header="Tamu / bill"><template #body="{ data: m }">{{ m.billTamu ? (m.tamu / m.billTamu).toFixed(1) : '—' }}</template></Column>
+              <Column header="Belanja / orang"><template #body="{ data: m }">{{ m.tamu ? rp(Math.round(m.omzetTamu / m.tamu)) : '—' }}</template></Column>
             </DataTable>
             <small class="none">
-              Bill lunas per meja, omzet setelah diskon dan tanpa bill kabur.
+              Bill lunas per meja, omzet setelah diskon, tanpa bill kabur. Kolom tamu hanya dari bill yang jumlah tamunya diisi.
               <template v-if="bawaPulang">Bawa pulang: {{ bawaPulang.bill }} bill · {{ rp(bawaPulang.omzet) }}.</template>
             </small>
           </section>
         </div>
+
+        <section v-if="rombongan.length" class="panel box">
+          <h3>Ukuran rombongan</h3>
+          <div class="rombongan">
+            <div v-for="g in rombongan" :key="g.label" class="rb">
+              <span class="rb-label">{{ g.label }}</span>
+              <span class="rb-bar"><span :style="{ width: g.persen + '%' }" /></span>
+              <span class="rb-angka">{{ g.persen }}% · {{ g.bill }} bill</span>
+            </div>
+          </div>
+          <small class="none">Dari bill meja yang jumlah tamunya diisi, tanpa bill kabur.</small>
+        </section>
 
         <div v-if="an.tenant?.length > 1" class="two">
           <section class="panel box">
@@ -480,6 +525,9 @@ const { cari: cariStok, hasil: stokTampil } = useCari(computed(() => an.value.st
               <template #body="{ data: k }">
                 <template v-if="k.batalQty">{{ k.batalQty }} item · {{ rp(k.batalNilai) }}</template><template v-else>—</template>
               </template>
+            </Column>
+            <Column field="billTamu" header="Isi tamu" sortable>
+              <template #body="{ data: k }">{{ k.billMeja ? `${persen(k.billTamu, k.billMeja)}% (${k.billTamu}/${k.billMeja})` : '—' }}</template>
             </Column>
             <Column field="shift" header="Shift" sortable />
             <Column field="selisihKas" header="Selisih kas" sortable>
@@ -576,6 +624,41 @@ h3 {
 }
 .chart.pendek {
   height: 240px;
+}
+.judul-baris {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rombongan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rb {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 8.5rem;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+.rb-bar {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--p-content-hover-background, rgb(0 0 0 / 0.06));
+  overflow: hidden;
+}
+.rb-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--p-primary-color);
+}
+.rb-angka {
+  color: var(--p-text-muted-color);
+  text-align: right;
 }
 .heat-wrap {
   overflow-x: auto;

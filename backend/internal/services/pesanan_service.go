@@ -64,9 +64,9 @@ func NewPesananService(db *sql.DB, hub *EventHub, cetak *CetakService, push *Pus
 
 func loadPesanan(q querier, kid, id int64) (*dto.PesananResponse, error) {
 	p := &dto.PesananResponse{Items: []dto.ItemResponse{}, Pembayaran: []dto.PembayaranResponse{}, Pembatalan: []dto.PembatalanResponse{}}
-	err := q.QueryRow(`SELECT p.id,p.meja_id,COALESCE(m.nama,''),p.atas_nama,p.status,p.diskon,p.dibuat_at,p.lunas_at,p.gantung_at,p.gantung_catatan
+	err := q.QueryRow(`SELECT p.id,p.meja_id,COALESCE(m.nama,''),p.atas_nama,p.status,p.diskon,p.dibuat_at,p.lunas_at,p.gantung_at,p.gantung_catatan,p.jumlah_orang
 		FROM pesanan p LEFT JOIN meja m ON m.id=p.meja_id WHERE p.id=? AND p.klien_id=?`, id, kid).
-		Scan(&p.ID, &p.MejaID, &p.MejaNama, &p.AtasNama, &p.Status, &p.Diskon, &p.DibuatAt, &p.LunasAt, &p.GantungAt, &p.GantungCatatan)
+		Scan(&p.ID, &p.MejaID, &p.MejaNama, &p.AtasNama, &p.Status, &p.Diskon, &p.DibuatAt, &p.LunasAt, &p.GantungAt, &p.GantungCatatan, &p.JumlahOrang)
 	if err == sql.ErrNoRows {
 		return nil, types.NotFound("Pesanan")
 	}
@@ -200,8 +200,12 @@ func (s *PesananService) Create(actor *utils.JWTPayload, req dto.CreatePesananRe
 				return err
 			}
 		}
-		res, err := tx.Exec("INSERT INTO pesanan (klien_id,meja_id,atas_nama,dibuat_oleh,dibuat_at) VALUES (?,?,?,?,?)",
-			kid, req.MejaID, strings.TrimSpace(req.AtasNama), actor.UserID, time.Now())
+		tamu := req.JumlahOrang
+		if req.MejaID == nil {
+			tamu = nil // bawa pulang tidak dihitung tamunya
+		}
+		res, err := tx.Exec("INSERT INTO pesanan (klien_id,meja_id,atas_nama,jumlah_orang,dibuat_oleh,dibuat_at) VALUES (?,?,?,?,?,?)",
+			kid, req.MejaID, strings.TrimSpace(req.AtasNama), tamu, actor.UserID, time.Now())
 		if err != nil {
 			return err
 		}
@@ -578,6 +582,25 @@ func (s *PesananService) SetDiskon(kid, id int64, req dto.DiskonRequest) (*dto.P
 	return s.result(kid, id, "pesanan", "meja")
 }
 
+// SetTamu mengisi atau mengosongkan jumlah tamu bill meja.
+func (s *PesananService) SetTamu(kid, id int64, req dto.TamuRequest) (*dto.PesananResponse, error) {
+	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
+		p, err := lockOpen(tx, kid, id)
+		if err != nil {
+			return err
+		}
+		if !p.MejaID.Valid {
+			return types.BadRequest("Jumlah tamu hanya untuk bill meja")
+		}
+		_, err = tx.Exec("UPDATE pesanan SET jumlah_orang=? WHERE id=? AND klien_id=?", req.JumlahOrang, id, kid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.result(kid, id, "pesanan", "meja")
+}
+
 func catatBatal(tx *sql.Tx, kid, pesananID int64, it dto.ItemResponse, qty int, alasan string, sudahDibuat bool, oleh int64) error {
 	_, err := tx.Exec(`INSERT INTO pembatalan (klien_id,pesanan_id,nama,opsi,harga,qty,alasan,sudah_dikirim,sudah_dibuat,tenant_id,oleh,at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, kid, pesananID, it.Nama, it.Opsi, it.Harga, qty, alasan, it.Dikirim, sudahDibuat, it.TenantID, oleh, time.Now())
@@ -775,13 +798,17 @@ func (s *PesananService) Gabung(kid, id int64, req dto.GabungRequest) (*dto.Pesa
 			return err
 		}
 		var diskon int
-		if err := tx.QueryRow("SELECT diskon FROM pesanan WHERE id=? AND klien_id=?", id, kid).Scan(&diskon); err != nil {
+		var tamu *int
+		if err := tx.QueryRow("SELECT diskon,jumlah_orang FROM pesanan WHERE id=? AND klien_id=?", id, kid).Scan(&diskon, &tamu); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("UPDATE pesanan_item SET pesanan_id=? WHERE pesanan_id=? AND klien_id=?", req.KePesananID, id, kid); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("UPDATE pesanan SET diskon=diskon+? WHERE id=? AND klien_id=?", diskon, req.KePesananID, kid); err != nil {
+		// tamu kedua bill dijumlahkan; tetap kosong bila keduanya tidak diisi
+		if _, err := tx.Exec(`UPDATE pesanan SET diskon=diskon+?,
+			jumlah_orang=IF(? IS NULL AND jumlah_orang IS NULL, NULL, COALESCE(jumlah_orang,0)+COALESCE(?,0)) WHERE id=? AND klien_id=?`,
+			diskon, tamu, tamu, req.KePesananID, kid); err != nil {
 			return err
 		}
 		_, err := tx.Exec("UPDATE pesanan SET status='gabung', diskon=0 WHERE id=? AND klien_id=?", id, kid)

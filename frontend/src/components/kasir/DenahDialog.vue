@@ -18,6 +18,8 @@ const mejaTampil = computed(() => store.denah.meja.filter(cari.value.trim() ? co
 const takeTampil = computed(() => store.denah.takeaway.filter((p) => cocokNama(cari.value, p.atasNama, `#${p.id}`)))
 
 const sum = (m) => m.pesanan.reduce((s, p) => s + p.total, 0)
+// null bila tidak ada bill yang mengisi jumlah tamu
+const tamu = (m) => (m.pesanan.some((p) => p.jumlahOrang) ? m.pesanan.reduce((s, p) => s + (p.jumlahOrang ?? 0), 0) : null)
 
 function baru() {
   emit('baru', atasNama.value.trim())
@@ -47,7 +49,9 @@ function baru() {
       >
         <button class="main" @click="emit('meja', m)">
           <strong>{{ m.nama }}</strong>
-          <small v-if="m.pesanan.length">{{ rp(sum(m)) }}</small>
+          <small v-if="m.pesanan.length">
+            {{ rp(sum(m)) }}<span v-if="tamu(m)" class="tamu" :aria-label="`${tamu(m)} tamu`"><i class="pi pi-users" />{{ tamu(m) }}</span>
+          </small>
           <small v-else>Kosong</small>
         </button>
         <div v-if="m.pesanan.length > 1" class="bills">
@@ -117,6 +121,17 @@ function baru() {
 }
 .main small {
   color: var(--p-text-muted-color);
+}
+.tamu {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+.tamu .pi {
+  font-size: 0.75rem;
 }
 .meja.terisi .main small {
   color: var(--accent-text);

@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS pesanan (
   gantung_at DATETIME NULL,       -- bill ditinggal tanpa bayar; mejanya dilepas, menunggu dibayar atau dinyatakan kabur
   gantung_catatan VARCHAR(100) NOT NULL DEFAULT '',
   gantung_oleh BIGINT NULL,
+  jumlah_orang INT NULL,          -- tamu di meja, diisi waiter (opsional); NULL = tidak diisi, bawa pulang selalu NULL
   shift_id BIGINT NULL,
   dibuat_oleh BIGINT NOT NULL,
   dibuat_at DATETIME NOT NULL,

@@ -56,6 +56,7 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 const snap = (v) => Math.round(v * 2) / 2
 const auto = (i) => ({ x: 1 + (i % KOLOM) * (W + 1.8), y: 1 + Math.floor(i / KOLOM) * (H + 1.5) })
 const total = (m) => bills(m).reduce((s, p) => s + p.total, 0)
+const tamu = (m) => bills(m).reduce((s, p) => s + (p.jumlahOrang ?? 0), 0)
 // lama duduk dihitung dari bill tertua di meja; diperbarui tiap 30 detik
 const kini = ref(Date.now())
 const menit = (m) => (bills(m).length ? Math.floor((kini.value - Math.min(...bills(m).map((p) => Date.parse(p.dibuatAt) || kini.value))) / 60000) : 0)
@@ -238,7 +239,10 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
             <i v-for="k in 4" :key="k" class="kursi" :class="`k${k}`" aria-hidden="true" />
             <span class="papan">
               <strong>{{ m.nama }}</strong>
-              <small>{{ bills(m).length ? rp(total(m)) : modeGantung ? '-' : 'Kosong' }}</small>
+              <small>
+                {{ bills(m).length ? rp(total(m)) : modeGantung ? '-' : 'Kosong' }}
+                <span v-if="tamu(m)" class="tamu" :aria-label="`${tamu(m)} tamu`"><i class="pi pi-users" />{{ tamu(m) }}</span>
+              </small>
             </span>
             <span v-if="tunggu(m) !== null" class="tunggu" :class="{ merah: tunggu(m) >= TUNGGU_MERAH }" title="Ada pesanan yang belum ditandai sampai">
               <i class="pi pi-hourglass" /> {{ lama(tunggu(m)) }}
@@ -336,6 +340,17 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
   white-space: nowrap;
   background: #475569;
   color: #fff;
+}
+.tamu {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+.tamu .pi {
+  font-size: 0.7rem;
 }
 .tunggu {
   position: absolute;

@@ -46,7 +46,7 @@ export const useKasirStore = defineStore('kasir', () => {
   async function bukaMeja(meja) {
     if (meja.pesanan.length) return bukaPesanan(meja.pesanan[0].id)
     pesanan.value = null
-    draft.value = { mejaId: meja.id, mejaNama: meja.nama, atasNama: '' }
+    draft.value = { mejaId: meja.id, mejaNama: meja.nama, atasNama: '', jumlahOrang: null }
   }
 
   const baru = async (atasNama) => {
@@ -62,7 +62,7 @@ export const useKasirStore = defineStore('kasir', () => {
   async function addItem(body) {
     if (pesanan.value) return (pesanan.value = await post(path('/item'), body))
     const d = draft.value
-    pesanan.value = await post('/pesanan', { mejaId: d.mejaId, atasNama: d.atasNama })
+    pesanan.value = await post('/pesanan', { mejaId: d.mejaId, atasNama: d.atasNama, jumlahOrang: d.jumlahOrang ?? null })
     draft.value = null
     try {
       pesanan.value = await post(path('/item'), body)
@@ -78,6 +78,11 @@ export const useKasirStore = defineStore('kasir', () => {
 
   const updateItem = async (item, qty, catatan) => (pesanan.value = await put(path(`/item/${item.id}`), { qty, catatan }))
   const hapusItem = async (item) => (pesanan.value = await del(path(`/item/${item.id}`)))
+  // meja kosong: disimpan di draft dan ikut terkirim saat bill dibuat
+  const setTamu = async (jumlahOrang) => {
+    if (!pesanan.value) return (draft.value = { ...draft.value, jumlahOrang })
+    pesanan.value = await put(path('/tamu'), { jumlahOrang })
+  }
   const setDiskon = async (diskon) => (pesanan.value = await put(path('/diskon'), { diskon }))
   const kirim = () => post(path('/kirim'))
   // staf menandai item sudah sampai di meja; itemIds kosong = semua item yang sudah dikirim
@@ -145,7 +150,7 @@ export const useKasirStore = defineStore('kasir', () => {
     kategori, tenant, cetak, denah, pesanan, draft, shift,
     loadMenu, loadTenant, loadCetak, loadDenah, loadShift, refreshPesanan,
     bukaMeja, bukaPesanan, baru, tutup,
-    addItem, updateItem, hapusItem, setDiskon, kirim, sampai, pindah, gabung, pisah, batal, batalItem, bayar,
+    addItem, updateItem, hapusItem, setTamu, setDiskon, kirim, sampai, pindah, gabung, pisah, batal, batalItem, bayar,
     gantung, aktifkan, kabur,
   }
 })
