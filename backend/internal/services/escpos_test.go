@@ -36,6 +36,17 @@ func TestEscposMemuatIsiTiket(t *testing.T) {
 	}
 }
 
+func TestEscposNomorBill(t *testing.T) {
+	p := tiketUji()
+	if strings.Contains(string(escposTiket(p, 58)), "Bill #") {
+		t.Error("tanpa nomor (tes printer) baris Bill tidak dicetak")
+	}
+	p.Nomor = 10597
+	if !strings.Contains(string(escposTiket(p, 58)), "Bill #10597") {
+		t.Error("nomor bill harus tercetak")
+	}
+}
+
 func TestEscposTiketBatal(t *testing.T) {
 	p := tiketUji()
 	p.Judul = "BATAL"

@@ -79,7 +79,7 @@ func (s *CetakService) Antrekan(tx *sql.Tx, kid int64, jenis string, t *dto.Kiri
 			}
 		}
 		if err := s.simpanJob(tx, kid, printerID, lebarMM, jenis, dto.TiketPayload{
-			Judul: judul, MejaNama: t.MejaNama, AtasNama: t.AtasNama, Oleh: t.Oleh, Tenant: nama[id],
+			Judul: judul, Nomor: t.Nomor, MejaNama: t.MejaNama, AtasNama: t.AtasNama, Oleh: t.Oleh, Tenant: nama[id],
 			Waktu: time.Now(), Items: items[id],
 		}); err != nil {
 			return nil, err

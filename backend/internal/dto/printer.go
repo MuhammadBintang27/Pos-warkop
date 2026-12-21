@@ -31,6 +31,7 @@ type TiketItem struct {
 // TiketPayload: isi satu tiket untuk satu tenant. Stasiun cetak yang memformatnya menjadi perintah printer.
 type TiketPayload struct {
 	Judul    string      `json:"judul"`
+	Nomor    int64       `json:"nomor,omitempty"` // 0: tidak dicetak (tes printer)
 	MejaNama string      `json:"mejaNama"`
 	AtasNama string      `json:"atasNama"`
 	Oleh     string      `json:"oleh"`

@@ -186,6 +186,7 @@ export function printDapur(t) {
   const halaman = perTenant(t.items).map((g) => `<div class="page">
     <div class="judul">${t.tambahan?.[g.id] ? 'PESANAN TAMBAHAN' : 'PESANAN BARU'}</div>
     <div class="big">${esc(t.mejaNama || 'BAWA PULANG')}</div>
+    ${t.nomor > 0 ? `<div class="c b">Bill #${t.nomor}</div>` : ''}
     ${t.atasNama ? `<div class="c">${esc(t.atasNama)}</div>` : ''}
     <div class="c b">${esc(g.nama)}</div>
     <div class="c">${tgl(new Date())}</div>
@@ -197,6 +198,7 @@ export function printBatalDapur(t) {
   const halaman = perTenant(t.items).map((g) => `<div class="page">
     <div class="big">*** BATAL ***</div>
     <div class="big">${esc(t.mejaNama || 'BAWA PULANG')}</div>
+    ${t.nomor > 0 ? `<div class="c b">Bill #${t.nomor}</div>` : ''}
     ${t.atasNama ? `<div class="c">${esc(t.atasNama)}</div>` : ''}
     <div class="c b">${esc(g.nama)}</div>
     <div class="c">${tgl(new Date())}</div>

@@ -107,6 +107,9 @@ func escposTiket(p dto.TiketPayload, lebarMM int) []byte {
 		baris(l)
 	}
 	ukuran(0)
+	if p.Nomor > 0 {
+		baris("Bill #" + strconv.FormatInt(p.Nomor, 10))
+	}
 	if p.AtasNama != "" {
 		baris(p.AtasNama)
 	}

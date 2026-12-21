@@ -264,7 +264,7 @@ func (s *PembayaranService) Refund(actor *utils.JWTPayload, id int64, req dto.Ko
 			}
 		}
 		if len(terkirim) > 0 && !req.SudahDibuat {
-			tiket = &dto.KirimResponse{MejaNama: p.MejaNama, AtasNama: p.AtasNama, Oleh: actor.Nama, Items: terkirim}
+			tiket = &dto.KirimResponse{Nomor: id, MejaNama: p.MejaNama, AtasNama: p.AtasNama, Oleh: actor.Nama, Items: terkirim}
 			if tiket.Antrean, err = s.cetak.Antrekan(tx, kid, jenisBatal, tiket); err != nil {
 				return err
 			}

@@ -154,6 +154,7 @@ let raguKunci = null // diisi selama penangan lokal berjalan untuk aksi yang per
 // tiket per tenant ke printer tenantnya; tenant tanpa printer tidak masuk antrean (klien memakai dialog cetak bila diatur)
 function cetakTiket(tiket, batal) {
   tiket.antrean = {}
+  tiket.nomor = tiket.nomor > 0 ? tiket.nomor : 0 // bill buatan offline (id negatif) belum punya nomor asli
   const per = new Map()
   for (const i of tiket.items) {
     if (!per.has(i.tenantId)) per.set(i.tenantId, { nama: i.tenantNama, items: [] })
@@ -164,7 +165,7 @@ function cetakTiket(tiket, batal) {
     const printer = tenant?.printerId && printerById(tenant.printerId)
     if (!printer) continue
     const judul = batal ? 'BATAL' : tiket.tambahan?.[tid] ? 'PESANAN TAMBAHAN' : 'PESANAN BARU'
-    const p = { judul, mejaNama: tiket.mejaNama, atasNama: tiket.atasNama, oleh: tiket.oleh, tenant: g.nama, waktu: new Date(), items: g.items }
+    const p = { judul, nomor: tiket.nomor, mejaNama: tiket.mejaNama, atasNama: tiket.atasNama, oleh: tiket.oleh, tenant: g.nama, waktu: new Date(), items: g.items }
     const bytes = escposTiket(p, printer.lebarMm)
     const label = `${judul} ${tiket.mejaNama || 'Bawa pulang'} (${g.nama})`
     if (raguKunci) {
@@ -262,7 +263,7 @@ const RUTE = [
     // server hanya menandai item yang dicetak HP ini; tambahan perangkat lain selama offline tetap belum dikirim
     b.itemIds = baru.map((i) => i.id)
     const tiket = {
-      mejaNama: p.mejaNama, atasNama: p.atasNama, oleh: user()?.nama ?? '',
+      nomor: p.id, mejaNama: p.mejaNama, atasNama: p.atasNama, oleh: user()?.nama ?? '',
       items: baru.map((i) => ({ ...i })), tambahan: Object.fromEntries(baru.map((i) => [i.tenantId, sudah.has(i.tenantId)])),
     }
     baru.forEach((i) => (i.dikirim = true))
@@ -292,7 +293,7 @@ const RUTE = [
     }
     p.status = 'batal'
     simpanPesanan(p)
-    const tiket = terkirim.length ? cetakTiket({ mejaNama: p.mejaNama, atasNama: p.atasNama, oleh: user()?.nama ?? '', items: terkirim }, true) : null
+    const tiket = terkirim.length ? cetakTiket({ nomor: p.id, mejaNama: p.mejaNama, atasNama: p.atasNama, oleh: user()?.nama ?? '', items: terkirim }, true) : null
     return { pesanan: p, tiket }
   }, true],
 
@@ -309,7 +310,7 @@ const RUTE = [
     catatBatal(p, it, b.qty, alasan, sudahDibuat)
     simpanPesanan(p)
     const tiket = it.dikirim
-      ? cetakTiket({ mejaNama: p.mejaNama, atasNama: p.atasNama, oleh: user()?.nama ?? '',
+      ? cetakTiket({ nomor: p.id, mejaNama: p.mejaNama, atasNama: p.atasNama, oleh: user()?.nama ?? '',
           items: [{ nama: it.nama, opsi: it.opsi, qty: b.qty, tenantId: it.tenantId, tenantNama: it.tenantNama }] }, true)
       : null
     return { pesanan: p, tiket }

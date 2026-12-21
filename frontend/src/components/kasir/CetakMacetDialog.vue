@@ -25,6 +25,7 @@ async function abaikan(j) {
 function cetakBrowser(j) {
   const p = j.payload
   const t = {
+    nomor: p.nomor,
     mejaNama: p.mejaNama,
     atasNama: p.atasNama,
     oleh: p.oleh,

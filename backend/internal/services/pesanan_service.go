@@ -469,7 +469,7 @@ func clampDiskon(tx *sql.Tx, kid, id int64, diskon int) error {
 // kasir offline tetap belum dikirim; kalau ikut ditandai, item itu tidak pernah tercetak dan tidak sampai ke dapur.
 func (s *PesananService) Kirim(actor *utils.JWTPayload, id int64, cetak bool, hanya []int64) (*dto.KirimResponse, error) {
 	kid := actor.KlienID
-	out := &dto.KirimResponse{Items: []dto.ItemResponse{}, Oleh: actor.Nama}
+	out := &dto.KirimResponse{Nomor: id, Items: []dto.ItemResponse{}, Oleh: actor.Nama}
 	err := utils.WithTx(s.db, func(tx *sql.Tx) error {
 		if _, err := lockOpen(tx, kid, id); err != nil {
 			return err
@@ -636,7 +636,7 @@ func (s *PesananService) Batal(actor *utils.JWTPayload, id int64, req dto.BatalR
 			}
 		}
 		if len(terkirim) > 0 {
-			tiket = &dto.KirimResponse{MejaNama: p.MejaNama, AtasNama: p.AtasNama, Oleh: actor.Nama, Items: terkirim}
+			tiket = &dto.KirimResponse{Nomor: id, MejaNama: p.MejaNama, AtasNama: p.AtasNama, Oleh: actor.Nama, Items: terkirim}
 			if tiket.Antrean, err = s.antrekan(tx, kid, jenisBatal, tiket, cetak); err != nil {
 				return err
 			}
@@ -709,7 +709,7 @@ func (s *PesananService) BatalItem(actor *utils.JWTPayload, id, itemID int64, re
 			if err != nil {
 				return err
 			}
-			tiket = &dto.KirimResponse{MejaNama: pl.MejaNama, AtasNama: pl.AtasNama, Oleh: actor.Nama,
+			tiket = &dto.KirimResponse{Nomor: id, MejaNama: pl.MejaNama, AtasNama: pl.AtasNama, Oleh: actor.Nama,
 				Items: []dto.ItemResponse{{Nama: it.Nama, Opsi: it.Opsi, Qty: req.Qty, TenantID: it.TenantID, TenantNama: it.TenantNama}}}
 			if tiket.Antrean, err = s.antrekan(tx, kid, jenisBatal, tiket, cetak); err != nil {
 				return err

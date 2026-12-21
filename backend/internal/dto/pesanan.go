@@ -153,6 +153,7 @@ type BatalResponse struct {
 }
 
 type KirimResponse struct {
+	Nomor    int64          `json:"nomor"` // id bill, dicetak di tiket supaya bisa dicari di Riwayat
 	MejaNama string         `json:"mejaNama"`
 	AtasNama string         `json:"atasNama"`
 	Oleh     string         `json:"oleh"`

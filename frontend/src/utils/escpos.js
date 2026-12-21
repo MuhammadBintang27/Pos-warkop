@@ -88,6 +88,7 @@ export function escposTiket(p, lebarMM) {
   bungkus(p.judul, w.lebar / 2).forEach((l) => w.baris(l))
   bungkus(p.mejaNama || 'BAWA PULANG', w.lebar / 2).forEach((l) => w.baris(l))
   w.ukuran(0)
+  if (p.nomor > 0) w.baris(`Bill #${p.nomor}`)
   if (p.atasNama) w.baris(p.atasNama)
   w.baris(p.tenant)
   w.tebal(false)
