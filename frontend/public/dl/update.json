@@ -1,11 +1,11 @@
 {
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTRsdWk3cTZBemNwZXFpK0J1MjF0UUErTDNYUng0NFdOWldBSmgvTWpDTnZ3REpUVnZibEhrN29oWTAyRXFlYnFZdDkvbFhVcjBvTzRwV2d2bGlFcHBsRlVxdU5Kc0FnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODUxMzMzCWZpbGU6UFNEIFBPU18xLjMuNV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4zLjUKcGlmTHRXR1lvOHUzREduVlc0aGEyVytvQ2VpS1I5VnRnSitNTk4rdnZCUDFaQ3VlMzArQjM0ZmdiWTBzTzFrSyt4RnlVVlM3Y3hYeHBla2ZZd1hMQ3c9PQo=",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTRsdWk3cTZBelN4NERjY1RGZlZ3TG80ZnZLZWNsM0RwMDMrdDFiVnFyRks0bmRZbC8wcGc2cVltT1V3TUgwdWdMT0tYUlI5SWpkdVNqbzk2TDJ6S0N1Z3ovVUVpRmc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjgzNDUwCWZpbGU6UFNEIFBPU18xLjMuNl94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4zLjYKa3JteGc2NHpvOHBOOXJGa3lZY3grZXplNksxdGhJaDN5NlB1TkxIY25hQSs5aUNoRlYwV2N3SDgxcC9kS25PWUZvdXRSd3BuN2s1QW9XMEZjeW94QWc9PQo=",
                                              "url":  "https://psdpos.paripurnasentosadigital.id/dl/pos-warkop-setup.exe"
                                          }
                   },
-    "pub_date":  "2026-12-21T11:08:55Z",
-    "version":  "1.3.5",
-    "notes":  "Nomor bill di tiket dapur dan tiket batal; jumlah tamu (opsional) di keranjang; laporan Pola Penjualan dengan meja teramai, tamu, dan ukuran rombongan"
+    "pub_date":  "2026-12-26T11:10:51Z",
+    "version":  "1.3.6",
+    "notes":  "Perbaikan sinkron macet setelah internet putus (pisah/gabung bill)"
 }
