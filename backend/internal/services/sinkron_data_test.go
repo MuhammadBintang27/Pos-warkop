@@ -102,3 +102,22 @@ func TestUUIDAcak(t *testing.T) {
 		t.Errorf("uuidAcak() = %q", u)
 	}
 }
+
+func TestTambahInduk(t *testing.T) {
+	batas := map[string]int64{"pesanan": 100}
+	sudah := map[string]map[int64]bool{"pesanan_item": {1: false, 2: false}, "pesanan": {150: false}}
+	baru := map[string]map[int64]bool{}
+	rows := []map[string]any{
+		{"id": int64(1), "pesanan_id": int64(12199), "closing_id": nil}, // induk belum ikut kiriman
+		{"id": int64(2), "pesanan_id": int64(150)},                      // sudah ikut
+		{"id": int64(3), "pesanan_id": int64(90)},                       // salinan awal, sudah di cloud
+	}
+	tambahInduk("pesanan_item", rows, batas, sudah, baru)
+	want := map[string]map[int64]bool{"pesanan": {12199: false}}
+	if !reflect.DeepEqual(baru, want) {
+		t.Errorf("baru = %v, want %v", baru, want)
+	}
+	if _, ok := sudah["pesanan"][12199]; !ok {
+		t.Error("12199 tidak dicatat di sudah")
+	}
+}

@@ -315,12 +315,27 @@ func (s *SinkronLokal) dorong(k *kredensial) (terkirim int, err error) {
 			return terkirim, err
 		}
 		req := dto.SinkronDorong{Asal: k.asal, Alamat: s.alamat(), Batas: k.batas, Sisa: total - n}
-		for tabel, ids := range ubah {
-			d, err := s.isiTabel(tabel, ids)
-			if err != nil {
-				return terkirim, err
+		data := map[string]*dto.SinkronTabel{}
+		// induk yang ditunjuk isi terbaru baris ikut dikirim: outbox-nya bisa jauh di belakang kiriman ini (mis. item lama
+		// dipindah ke bill hasil pisah), dan tanpa itu cloud menolak kiriman yang sama selamanya
+		for antri := ubah; len(antri) > 0; {
+			lanjut := map[string]map[int64]bool{}
+			for tabel, ids := range antri {
+				d, err := s.isiTabel(tabel, ids)
+				if err != nil {
+					return terkirim, err
+				}
+				if data[tabel] == nil {
+					data[tabel] = &dto.SinkronTabel{Tabel: tabel}
+				}
+				data[tabel].Ubah = append(data[tabel].Ubah, d.Ubah...)
+				data[tabel].Hapus = append(data[tabel].Hapus, d.Hapus...)
+				tambahInduk(tabel, d.Ubah, k.batas, ubah, lanjut)
 			}
-			req.Data = append(req.Data, d)
+			antri = lanjut
+		}
+		for _, d := range data {
+			req.Data = append(req.Data, *d)
 		}
 		if err := s.panggil(http.MethodPost, "/api/sinkron/dorong", k.token, req, nil); err != nil {
 			return terkirim, err
@@ -334,6 +349,28 @@ func (s *SinkronLokal) dorong(k *kredensial) (terkirim int, err error) {
 		terkirim += n
 		if n < batasKirim {
 			return terkirim, nil
+		}
+	}
+}
+
+// tambahInduk mencatat ke sudah dan baru induk baris (fkSinkron) yang belum ikut kiriman. Induk salinan awal
+// (id <= batas) sudah pasti ada di cloud.
+func tambahInduk(tabel string, rows []map[string]any, batas map[string]int64, sudah, baru map[string]map[int64]bool) {
+	for _, row := range rows {
+		for kol, induk := range fkSinkron[tabel] {
+			id, ok := angka(row[kol])
+			if !ok || id <= batas[induk] {
+				continue
+			}
+			if _, ada := sudah[induk][id]; ada {
+				continue
+			}
+			for _, m := range []map[string]map[int64]bool{sudah, baru} {
+				if m[induk] == nil {
+					m[induk] = map[int64]bool{}
+				}
+				m[induk][id] = false
+			}
 		}
 	}
 }
