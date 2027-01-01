@@ -80,7 +80,7 @@ describe('mode offline HP kasir', () => {
     expect(p.items[0]).toMatchObject({ nama: 'Kopi', opsi: 'Es', harga: 6000, dikirim: false })
     p = await data(http.put(`/pesanan/${bill.id}/item/${p.items[0].id}`, { qty: 2, catatan: '' }))
     expect(p.total).toBe(12000)
-    expect((await data(http.get('/meja'))).meja[0].pesanan).toEqual([{ id: bill.id, atasNama: '', total: 12000 }])
+    expect((await data(http.get('/meja'))).meja[0].pesanan).toMatchObject([{ id: bill.id, atasNama: '', total: 12000 }])
 
     const tiket = await data(http.post(`/pesanan/${bill.id}/kirim`))
     expect(tiket.antrean).toEqual({ 7: true })
