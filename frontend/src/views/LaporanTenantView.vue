@@ -305,6 +305,7 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
     <Tabs v-model:value="tab">
       <TabList>
         <Tab value="harian">Harian dan closing</Tab>
+        <Tab value="rekap">Rekap & Excel</Tab>
         <Tab value="detail">Detail penjualan</Tab>
         <Tab value="kecepatan">Kecepatan</Tab>
       </TabList>
@@ -466,6 +467,10 @@ const { cari: cariBaris, hasil: barisTampil } = useCari(baris, 'nama', 'tanggal'
               </small>
             </section>
           </div>
+        </TabPanel>
+
+        <TabPanel value="rekap">
+          <RekapTenant v-model:rentang="rentang" :harian="harian" :tenant="tenant" :status="STATUS" />
         </TabPanel>
 
         <TabPanel value="detail">

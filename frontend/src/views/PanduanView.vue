@@ -221,6 +221,7 @@ const TOPIK = [
           'Cetak bill closing, serahkan uangnya ke tenant, lalu **Tandai disetor**. Bila uangnya dari laci, biarkan **Uang diambil dari laci** tercentang (shift harus buka) dan jangan catat lagi di Kas Keluar.',
           'Setor mingguan: pilih rentang beberapa hari, lalu **Cetak rekap periode** dan **Tandai disetor** sekaligus.',
           'Closing yang belum disetor masih bisa dibatalkan.',
+          'Laporan bulanan: buka tab **Rekap & Excel**, pilih bulan (atau tanggal bebas) dan tenant, lalu **Unduh Excel**.',
         ],
       },
       {

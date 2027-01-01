@@ -23,6 +23,6 @@ const serviceWorker = () => ({
 export default defineConfig({
   plugins: [vue(), Components({ resolvers: [PrimeVueResolver()] }), serviceWorker()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  server: { proxy: { '/api': 'http://localhost:8080' } },
+  server: { proxy: { '/api': 'http://localhost:8080', '/uploads': 'http://localhost:8080' } },
   build: { chunkSizeWarningLimit: 800 },
 })

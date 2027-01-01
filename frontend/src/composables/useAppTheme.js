@@ -84,7 +84,7 @@ export function contrastFor(hex) {
 
 const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0]
 
-const hex500 = (primary) =>
+export const hex500 = (primary) =>
   isHex(primary) ? primary : (PRIMARY_COLORS.find((c) => c.name === primary) || PRIMARY_COLORS[0]).hex
 
 function build(s) {
