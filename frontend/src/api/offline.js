@@ -162,6 +162,10 @@ function cetakTiket(tiket, batal) {
   }
   for (const [tid, g] of per) {
     const tenant = (data['/tenant'] ?? []).find((t) => t.id === tid)
+    if (tenant?.tanpaTiket) {
+      tiket.antrean[tid] = true // seperti server: tidak dicetak, dialog browser juga tidak muncul
+      continue
+    }
     const printer = tenant?.printerId && printerById(tenant.printerId)
     if (!printer) continue
     const judul = batal ? 'BATAL' : tiket.tambahan?.[tid] ? 'PESANAN TAMBAHAN' : 'PESANAN BARU'

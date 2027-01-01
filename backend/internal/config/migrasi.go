@@ -24,6 +24,7 @@ var kolomBaru = []struct{ tabel, kolom, definisi string }{
 	{"pesanan_item", "diproses_at", "DATETIME NULL AFTER closing_id"},
 	{"cetak_job", "diabaikan_oleh", "VARCHAR(100) NULL AFTER selesai_at"},
 	{"tenant", "warna", "VARCHAR(7) NOT NULL DEFAULT '' AFTER printer_id"},
+	{"tenant", "tanpa_tiket", "TINYINT(1) NOT NULL DEFAULT 0 AFTER printer_id"},
 	{"pesanan", "gantung_at", "DATETIME NULL AFTER diskon"},
 	{"pesanan", "gantung_catatan", "VARCHAR(100) NOT NULL DEFAULT '' AFTER gantung_at"},
 	{"pesanan", "gantung_oleh", "BIGINT NULL AFTER gantung_catatan"},

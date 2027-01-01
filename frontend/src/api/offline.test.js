@@ -156,6 +156,32 @@ describe('mode offline HP kasir', () => {
     expect(JSON.parse(localStorage.getItem('offline:gagalCetak'))).toEqual([])
   })
 
+  it('tenant tanpa tiket: tidak dicetak HP dan tidak diserahkan ke dialog browser', async () => {
+    await vi.waitFor(async () => {
+      putus = false
+      await mod.sinkron()
+      expect(mod.offline.antrean).toHaveLength(0)
+    })
+    const tenant = SERVER['get /tenant'][0]
+    tenant.tanpaTiket = true
+    await http.get('/tenant')
+    putus = true
+    cetak.mockClear()
+    const bill = await data(http.post('/pesanan', { mejaId: null, atasNama: 'Dedi' }))
+    await http.post(`/pesanan/${bill.id}/item`, { menuId: 1, qty: 1, opsiIds: [11], catatan: '' })
+    const tiket = await data(http.post(`/pesanan/${bill.id}/kirim`))
+    expect(tiket.antrean).toEqual({ 7: true })
+    expect(cetak).not.toHaveBeenCalled()
+
+    tenant.tanpaTiket = false
+    putus = false
+    await vi.waitFor(async () => {
+      await mod.sinkron()
+      expect(mod.offline.antrean).toHaveLength(0)
+    })
+    await http.get('/tenant')
+  })
+
   it('kirim yang habis waktu menunda tiketnya: dibuang bila server sudah memprosesnya, dicetak HP bila belum', async () => {
     putus = false
     await vi.waitFor(async () => {

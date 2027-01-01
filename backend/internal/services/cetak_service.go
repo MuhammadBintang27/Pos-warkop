@@ -47,7 +47,8 @@ func NewCetakService(db *sql.DB, hub *EventHub, peng *PengaturanService) *CetakS
 func batasAktif() time.Time { return time.Now().Add(-masaAktifJob) }
 
 // Antrekan membuat satu tugas cetak per tenant yang punya printer. Mengembalikan tenant mana yang sudah dijadwalkan,
-// sehingga klien hanya mencetak sendiri untuk tenant yang belum punya printer.
+// sehingga klien hanya mencetak sendiri untuk tenant yang belum punya printer. Tenant tanpa_tiket ikut ditandai
+// tanpa dibuatkan tugas: pesanannya hanya masuk ke HP tenant, jadi klien juga tidak boleh memunculkan dialog cetak.
 func (s *CetakService) Antrekan(tx *sql.Tx, kid int64, jenis string, t *dto.KirimResponse) (map[int64]bool, error) {
 	antrean := map[int64]bool{}
 	var urut []int64
@@ -64,12 +65,18 @@ func (s *CetakService) Antrekan(tx *sql.Tx, kid int64, jenis string, t *dto.Kiri
 	for _, id := range urut {
 		var printerID int64
 		var lebarMM int
-		err := tx.QueryRow("SELECT p.id,p.lebar_mm FROM tenant t JOIN printer p ON p.id=t.printer_id AND p.aktif=1 WHERE t.id=? AND t.klien_id=?", id, kid).Scan(&printerID, &lebarMM)
-		if err == sql.ErrNoRows {
+		var tanpaTiket bool
+		err := tx.QueryRow(`SELECT t.tanpa_tiket,COALESCE(p.id,0),COALESCE(p.lebar_mm,0) FROM tenant t
+			LEFT JOIN printer p ON p.id=t.printer_id AND p.aktif=1 WHERE t.id=? AND t.klien_id=?`, id, kid).Scan(&tanpaTiket, &printerID, &lebarMM)
+		if err != nil && err != sql.ErrNoRows {
+			return nil, err
+		}
+		if tanpaTiket {
+			antrean[id] = true
 			continue
 		}
-		if err != nil {
-			return nil, err
+		if printerID == 0 {
+			continue
 		}
 		judul := "BATAL"
 		if jenis == jenisDapur {

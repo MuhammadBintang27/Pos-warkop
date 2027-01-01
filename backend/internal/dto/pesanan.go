@@ -167,7 +167,7 @@ type KirimResponse struct {
 	Items    []ItemResponse `json:"items"`
 	// Tambahan: tenantId -> true bila tenant itu sudah pernah menerima item dari bill ini (judul "PESANAN TAMBAHAN").
 	Tambahan map[int64]bool `json:"tambahan"`
-	// Antrean: tenantId -> true bila tiketnya sudah diantrekan ke printer tenant; klien tidak perlu mencetaknya lagi.
+	// Antrean: tenantId -> true bila tiketnya sudah diantrekan ke printer tenant, atau tenant itu memang tanpa tiket; klien tidak perlu mencetaknya lagi.
 	Antrean map[int64]bool `json:"antrean"`
 }
 

@@ -27,6 +27,7 @@ const TOPIK = [
           'Buka **Master Data › Tenant**, tambahkan setiap penjual di tempatmu.',
           'Atur bagi hasil: **persen** dari penjualan, atau **rupiah per menu**. Diskon bill ditanggung tenant.',
           'Pilih printer dapur tenant. Tenant tanpa printer mencetak tiket lewat dialog browser di perangkat kasir.',
+          'Tenant yang cukup memakai HP: matikan **Tiket dapur** di barisnya, atau **Matikan semua** untuk seluruh tenant. Pesanannya hanya masuk ke aplikasi Android tenant; struk kasir tetap dicetak.',
         ],
       },
       {

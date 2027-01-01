@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useCari } from '@/composables/useCari'
 import { useConfirm } from 'primevue/useconfirm'
 import { del, get, post, put } from '@/api/http'
@@ -40,15 +40,36 @@ function ubah(t) {
 
 const namaPrinter = (id) => printer.value.find((p) => p.id === id)?.nama
 
+const isiTenant = ({ nama, komisiPersen, komisiPerMenu, milikSendiri, printerId, tanpaTiket, warna }) => ({
+  nama: nama.trim(),
+  komisiPersen: komisiPersen || 0,
+  komisiPerMenu,
+  milikSendiri,
+  printerId: printerId ?? null,
+  tanpaTiket,
+  warna: warna || '',
+})
+
+// saklar tiket dapur di tabel: satu tenant, atau semua sekaligus (id kosong)
+const mengubahTiket = ref(false)
+const adaNyala = computed(() => tenant.value.some((t) => !t.tanpaTiket))
+const adaMati = computed(() => tenant.value.some((t) => t.tanpaTiket))
+async function setTiket(cetak, id) {
+  mengubahTiket.value = true
+  for (const t of tenant.value) if (!id || t.id === id) t.tanpaTiket = !cetak
+  await run(async () => {
+    // data terbaru dulu, supaya komisi atau printer yang baru diubah perangkat lain tidak tertimpa
+    const ubah = (await get('/tenant')).filter((t) => (!id || t.id === id) && t.tanpaTiket === cetak)
+    for (const t of ubah) await put(`/tenant/${t.id}`, isiTenant({ ...t, tanpaTiket: !cetak }))
+  }, `Tiket dapur ${id ? '' : 'semua tenant '}${cetak ? 'dicetak' : 'tidak dicetak'}`)
+  await run(muat) // gagal di tengah: saklar kembali ke keadaan sebenarnya di server
+  mengubahTiket.value = false
+}
+
 async function simpan() {
-  const { id, nama, komisiPersen, komisiPerMenu, milikSendiri, printerId, warna } = form.value
+  const { id } = form.value
   const body = {
-    nama: nama.trim(),
-    komisiPersen: komisiPersen || 0,
-    komisiPerMenu,
-    milikSendiri,
-    printerId: printerId ?? null,
-    warna: warna || '',
+    ...isiTenant(form.value),
     komisiMenu: (form.value.menu ?? []).map((m) => ({ menuId: m.id, komisi: m.komisi || 0 })),
   }
   if (await run(() => (id ? put(`/tenant/${id}`, body) : post('/tenant', body)), 'Tenant disimpan')) {
@@ -72,15 +93,30 @@ const { cari: cariTenant, hasil: tenantTampil } = useCari(tenant, 'nama')
 <template>
   <div class="stack gap">
     <PageHeader icon="pi pi-shop" title="Tenant" subtitle="Penjual di tempatmu dan bagi hasilnya">
-      <button class="pill" @click="form = { nama: '', komisiPersen: 0, komisiPerMenu: false, milikSendiri: false, printerId: null, warna: '' }"><i class="pi pi-plus" /> Tambah tenant</button>
+      <button class="pill" @click="form = { nama: '', komisiPersen: 0, komisiPerMenu: false, milikSendiri: false, printerId: null, tanpaTiket: false, warna: '' }"><i class="pi pi-plus" /> Tambah tenant</button>
     </PageHeader>
 
     <section class="panel box">
       <CariInput v-model="cariTenant" placeholder="Cari tenant…" />
+      <div class="sw semua">
+        <span>Cetak tiket dapur semua tenant</span>
+        <Button label="Nyalakan semua" icon="pi pi-print" size="small" severity="secondary" outlined :disabled="!adaMati || mengubahTiket" @click="setTiket(true)" />
+        <Button label="Matikan semua" icon="pi pi-mobile" size="small" severity="secondary" outlined :disabled="!adaNyala || mengubahTiket" @click="setTiket(false)" />
+      </div>
       <DataTable paginator :rows="10" :rows-per-page-options="[10, 25, 50]" :always-show-paginator="false" :value="tenantTampil" size="small" empty-message="Belum ada tenant">
         <Column field="nama" header="Nama" />
-        <Column header="Printer">
-          <template #body="{ data }">{{ namaPrinter(data.printerId) ?? 'Kasir' }}</template>
+        <Column header="Tiket dapur">
+          <template #body="{ data }">
+            <div class="sw">
+              <ToggleSwitch
+                :model-value="!data.tanpaTiket"
+                :disabled="mengubahTiket"
+                :aria-label="`Cetak tiket dapur ${data.nama}`"
+                @update:model-value="setTiket($event, data.id)"
+              />
+              <span>{{ data.tanpaTiket ? 'Hanya ke HP' : (namaPrinter(data.printerId) ?? 'Kasir') }}</span>
+            </div>
+          </template>
         </Column>
         <Column header="Komisi untuk pemilik tempat">
           <template #body="{ data }">
@@ -152,8 +188,16 @@ const { cari: cariTenant, hasil: tenantTampil } = useCari(tenant, 'nama')
             </div>
           </template>
         </template>
-        <label>Printer tiket dapur</label>
+        <div class="sw">
+          <ToggleSwitch v-model="form.tanpaTiket" :true-value="false" :false-value="true" input-id="tiket" />
+          <label for="tiket">Cetak tiket dapur</label>
+        </div>
+        <small v-if="form.tanpaTiket" class="hint">
+          Pesanan dan pembatalan hanya masuk ke HP tenant. Pastikan akun tenant sudah login di aplikasi Android. Struk kasir tetap dicetak.
+        </small>
+        <label v-if="!form.tanpaTiket">Printer tiket dapur</label>
         <Select
+          v-if="!form.tanpaTiket"
           v-model="form.printerId"
           :options="printer"
           option-label="nama"
@@ -225,6 +269,9 @@ const { cari: cariTenant, hasil: tenantTampil } = useCari(tenant, 'nama')
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.semua {
+  flex-wrap: wrap;
 }
 .sw label {
   font-weight: 500;
