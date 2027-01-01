@@ -1,5 +1,5 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
-  "catatan": "Server kasir lokal: aplikasi mengingat alamat PC kasir dan langsung membukanya, jadi tetap bisa dipakai walau internet mati."
+  "versionCode": 7,
+  "versionName": "1.6",
+  "catatan": "Setiap pesanan masuk sekarang berbunyi, walau notifikasi sebelumnya belum dibuka."
 }

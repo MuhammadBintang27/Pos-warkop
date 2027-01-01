@@ -29,11 +29,25 @@ import java.net.Socket;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    static volatile boolean tampil; // dibaca PesananService
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // window.StasiunAndroid untuk halaman Printer di server; dipasang sebelum halaman server dimuat
         bridge.getWebView().addJavascriptInterface(new StasiunJs(), "StasiunAndroid");
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        tampil = true;
+    }
+
+    @Override
+    public void onPause() {
+        tampil = false;
+        super.onPause();
     }
 
     class StasiunJs {

@@ -111,7 +111,7 @@ func (p *Pusher) kirim(token string, pesan PesanPush) error {
 		"notification": map[string]string{"title": pesan.Judul, "body": pesan.Isi},
 		"android": map[string]any{
 			"priority": "high",
-			// channel dibuat APK (mobile/www) dengan suara res/raw/pesanan.wav
+			// channel APK 1.5 ke bawah; APK 1.6 ke atas menggantinya dan membunyikan sendiri (PesananService.java)
 			"notification": map[string]string{"channel_id": "pesanan_v2", "sound": "pesanan"},
 		},
 	}})
