@@ -11,6 +11,7 @@
       input, button { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; }
       button { background: #f59e0b; border-color: #f59e0b; font-weight: 700; cursor: pointer; }
       button:disabled { opacity: 0.6; cursor: wait; }
+      button.polos { background: none; border-color: transparent; color: #475569; font-weight: 500; text-decoration: underline; }
       .galat { color: #b91c1c; white-space: pre-wrap; }
       [hidden] { display: none !important; }
     </style>
@@ -32,6 +33,15 @@
         <button id="kirim">Sambungkan</button>
         <small>Butuh internet untuk langkah ini saja.</small>
       </form>
+      <form id="online" hidden>
+        <p>PC ini memakai <strong>server online</strong> dan menjadi stasiun cetak: struk dan tiket tetap keluar otomatis ke printer jaringan. Kasir butuh internet untuk bertransaksi.</p>
+        <p>Masuk sekali dengan akun owner atau kasir. Stasiun cetak lain (misalnya HP Android) akan berhenti.</p>
+        <input id="username2" placeholder="Username" autocomplete="username" required />
+        <input id="password2" type="password" placeholder="Password" autocomplete="current-password" required />
+        <button id="kirim2">Pakai mode online</button>
+        <button id="batal" type="button" class="polos">Batal</button>
+      </form>
+      <button id="keOnline" type="button" class="polos" hidden>Pakai mode online (tanpa server di PC ini)</button>
     </main>
     <script>
       const { invoke } = window.__TAURI__.core
@@ -54,11 +64,20 @@
       async function tunggu() {
         const c = await invoke('ambil_config')
         server = c.server
+        if (c.online) {
+          $('pesan').textContent = 'Membuka kasir online…'
+          while (!(await invoke('cloud_terjangkau'))) {
+            $('pesan').textContent = 'Menunggu internet… Kasir terbuka sendiri begitu server online terjangkau.'
+            await new Promise((r) => setTimeout(r, 3000))
+          }
+          return location.replace(server)
+        }
         for (;;) {
           const s = await invoke('status_server')
           $('pesan').textContent = TAHAP[s.tahap] || 'Menyiapkan…'
           if (s.tahap === 'galat') {
             $('pesan').textContent = 'Server kasir tidak bisa dinyalakan'
+            $('keOnline').hidden = false
             return tampilGalat(`${s.galat}\n\nData aplikasi: ${c.data}`)
           }
           if (s.tahap === 'siap') break
@@ -68,11 +87,13 @@
         if (st.dilepas) {
           $('pesan').textContent = 'PC kasir ini terkunci'
           $('lepas').hidden = false
+          $('keOnline').hidden = false
           return
         }
         if (st.siap) return location.replace(server)
         $('pesan').textContent = 'Sambungkan PC ini ke akun usaha'
         $('daftar').hidden = false
+        $('keOnline').hidden = false
         $('username').focus()
       }
 
@@ -93,6 +114,7 @@
 
       $('ulang').addEventListener('click', async () => {
         $('ulang').disabled = true
+        $('keOnline').hidden = true
         $('ulang').textContent = 'Menyiapkan database baru…'
         try {
           await invoke('daftar_ulang')
@@ -105,7 +127,29 @@
         }
       })
 
-      tunggu().catch((e) => tampilGalat(e.message))
+      // ---- mode online ----
+      $('keOnline').addEventListener('click', () => (location.href = 'index.html?online'))
+      $('batal').addEventListener('click', () => location.replace('index.html'))
+      $('online').addEventListener('submit', async (e) => {
+        e.preventDefault()
+        tampilGalat('')
+        $('kirim2').disabled = $('batal').disabled = true
+        $('kirim2').textContent = 'Menyambungkan…'
+        try {
+          await invoke('pakai_online', { username: $('username2').value.trim(), password: $('password2').value })
+          location.replace('index.html')
+        } catch (err) {
+          tampilGalat(String(err.message ?? err))
+          $('kirim2').disabled = $('batal').disabled = false
+          $('kirim2').textContent = 'Pakai mode online'
+        }
+      })
+
+      if (new URLSearchParams(location.search).has('online')) {
+        $('pesan').textContent = 'Mode online'
+        $('online').hidden = false
+        $('username2').focus()
+      } else tunggu().catch((e) => tampilGalat(String(e.message ?? e)))
     </script>
   </body>
 </html>

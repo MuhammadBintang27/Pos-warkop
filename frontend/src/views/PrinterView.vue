@@ -173,7 +173,8 @@ const { cari: cariPrinter, hasil: printerTampil } = useCari(printer, 'nama', 'ip
       </div>
       <small class="redup">
         Stasiun cetak adalah aplikasi desktop PSD POS di PC kasir. Ia mengambil tiket dari server lalu mencetaknya ke printer di jaringan.
-        Klik kanan ikon PSD POS di system tray Windows, pilih <strong>Stasiun cetak…</strong>, tempel token di bawah, lalu aktifkan.
+        Stasiun menyala sendiri bersama aplikasinya. Untuk usaha mode online, klik kanan ikon PSD POS di system tray Windows, pilih
+        <strong>Server dan stasiun cetak…</strong>, tekan <strong>Pindah ke mode online…</strong>, lalu masuk dengan akun owner atau kasir.
         Tanpa PC, buka halaman ini di aplikasi Android pada HP/tablet kasir lalu tekan <strong>Jadikan perangkat ini stasiun</strong>.
       </small>
       <div v-if="hp" class="head">

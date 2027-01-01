@@ -6,7 +6,7 @@ PC kasir menjadi **server lokal** warkop. Satu program Windows berisi:
 - **Sinkron**: begitu ada internet, transaksi dikirim ke server online (cloud) dan perubahan menu/harga ditarik dari sana (`backend/internal/services/sinkron_lokal.go`). Gagal di tengah jalan aman: dikirim ulang nanti tanpa dobel.
 - **Stasiun cetak**: mengambil tiket dari server lokal tiap 2 detik dan mengirimnya ke printer thermal (port 9100).
 
-Menutup jendela hanya menyembunyikannya. Program menyala otomatis saat Windows dihidupkan. Menu tray **Matikan server kasir dan keluar** menghentikan semuanya (tablet ikut berhenti).
+Menutup jendela hanya menyembunyikannya. Program menyala otomatis saat Windows dihidupkan. Menu tray **Matikan server dan stasiun cetak, lalu keluar** menghentikan semuanya (tablet ikut berhenti).
 
 ## Syarat build (sekali saja)
 
@@ -43,6 +43,14 @@ Kunci tanda tangan ada di `D:\Dev\kunci\psdpos.key`, tanpa password, **jangan pe
 1. Pasang installer lalu buka **PSD POS**. Pertama kali, masuk dengan akun **owner** (butuh internet): seluruh data usaha disalin ke PC ini. Sejak itu transaksi usaha ini hanya diterima lewat PC kasir; di server online, owner tetap mengubah menu, harga, tenant, meja, printer, pengguna, dan pengaturan.
 2. Tablet di WiFi yang sama: klik kanan ikon tray › **Server dan stasiun cetak…** untuk melihat alamatnya (`http://192.168.x.x:8080`). Di APK cukup login sekali ke server online lalu tekan **Pindah ke PC kasir**; berikutnya APK langsung membuka PC kasir.
 3. Atur IP tetap untuk PC kasir di router (DHCP reservation). Kalau IP-nya berubah saat internet mati, tablet tidak bisa menemukannya sampai ada internet lagi.
+
+## Mode online
+
+PC tidak menjadi server: jendela kasir dan stasiun cetak langsung memakai server online, MariaDB dan `warkop.exe` tidak dinyalakan. Transaksi butuh internet.
+
+1. Bila PC ini sudah menjadi server kasir: pastikan sinkron lancar tanpa sisa, hentikan transaksi, lalu superadmin memilih **Kembali ke mode online** untuk klien itu. Sebelum ini, server online menolak langkah 2.
+2. Klik kanan ikon tray › **Server dan stasiun cetak…** › **Pindah ke mode online…**, lalu masuk dengan akun owner atau kasir. Token stasiun dibuat otomatis, dan stasiun lain berhenti.
+3. Kembali: **Kembali ke mode lokal** di jendela yang sama, lalu daftarkan ulang PC. Database lokal lama tidak dihapus.
 
 ## Data
 

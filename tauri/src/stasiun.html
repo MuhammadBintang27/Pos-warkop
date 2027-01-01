@@ -25,11 +25,21 @@
       .kosong { color: #94a3b8; padding: 6px 0; font-size: 0.9rem; }
       button { font: inherit; margin-top: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid #f59e0b; background: #f59e0b; font-weight: 700; cursor: pointer; }
       button:disabled { opacity: 0.6; cursor: wait; }
+      button.polos { background: none; border-color: #cbd5e1; font-weight: 500; }
       [hidden] { display: none !important; }
     </style>
   </head>
   <body>
     <main>
+      <div id="modeOnline" class="status" hidden>
+        <h1>Mode online</h1>
+        <p>PC ini memakai server online dan menjadi stasiun cetak. Server kasir di PC ini tidak dinyalakan. Aplikasi tetap mencetak dari system tray walau jendelanya ditutup.</p>
+        <button id="sambungUlang">Sambungkan ulang stasiun cetak</button>
+        <small>Pakai bila status di bawah "Server menjawab 401": token diganti karena perangkat lain dijadikan stasiun.</small>
+        <button id="keLokal" class="polos">Kembali ke mode lokal</button>
+      </div>
+
+      <div id="modeLokal" style="display: flex; flex-direction: column; gap: 12px">
       <h1>Server kasir</h1>
       <p>PC ini adalah server kasir. Tablet di WiFi yang sama membuka alamat di bawah. Aplikasi tetap berjalan di system tray walau jendelanya ditutup, dan menyala otomatis saat Windows dihidupkan.</p>
       <div class="status">
@@ -38,6 +48,7 @@
         <small id="sinkron"></small>
         <small id="backup"></small>
         <button id="ulang" hidden>Daftarkan ulang PC ini</button>
+        <button id="keOnline" class="polos">Pindah ke mode online…</button>
       </div>
 
       <h2>Perangkat tersambung</h2>
@@ -48,6 +59,7 @@
 
       <h2>Riwayat sinkron</h2>
       <div id="riwayat" class="status daftar"></div>
+      </div>
 
       <h2>Stasiun cetak</h2>
       <div class="status">
@@ -152,12 +164,38 @@
         $('ulang').textContent = 'Daftarkan ulang PC ini'
       })
 
-      invoke('ambil_config').then((c) => {
-        server = c.server
-        perbaruiServer()
-        // tiap pembaruan membuka koneksi ke setiap printer; jangan terlalu sering supaya tidak mengganggu tiket yang sedang dicetak
-        setInterval(perbaruiServer, 15000)
+      // form mode online ada di jendela utama
+      const bukaForm = () => invoke('buka_form_online').catch((err) => alert(String(err)))
+      $('keOnline').addEventListener('click', bukaForm)
+      $('sambungUlang').addEventListener('click', bukaForm)
+
+      // ditekan dua kali supaya tidak terpencet: kasir di PC ini berhenti memakai server online
+      let yakin = false
+      $('keLokal').addEventListener('click', async () => {
+        if (!yakin) {
+          yakin = true
+          $('keLokal').textContent = 'Yakin? Tekan sekali lagi untuk kembali ke mode lokal'
+          setTimeout(() => {
+            yakin = false
+            $('keLokal').textContent = 'Kembali ke mode lokal'
+          }, 5000)
+          return
+        }
+        await invoke('pakai_lokal')
+        muatMode()
       })
+
+      // mode bisa berganti dari jendela utama selagi jendela ini terbuka, jadi dibaca ulang
+      async function muatMode() {
+        const c = await invoke('ambil_config')
+        server = c.server
+        $('modeOnline').hidden = !c.online
+        $('modeLokal').hidden = c.online
+        if (!c.online) perbaruiServer()
+      }
+      muatMode()
+      // tiap pembaruan membuka koneksi ke setiap printer; jangan terlalu sering supaya tidak mengganggu tiket yang sedang dicetak
+      setInterval(muatMode, 15000)
       perbaruiStasiun()
       setInterval(perbaruiStasiun, 1500)
     </script>

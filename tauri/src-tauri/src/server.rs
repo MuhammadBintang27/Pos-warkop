@@ -60,13 +60,22 @@ impl Server {
     // Menyalakan semuanya lalu menjaga: proses yang mati dinyalakan ulang. Dipanggil sekali di thread sendiri.
     pub fn jalankan(&self, res: &Path, data: &Path, r: &Rahasia) {
         let j = Jalur { data: data.into(), mariadb: res.join("mariadb"), server: res.join("server") };
-        if let Err(e) = self.mulai(&j, r) {
-            self.tahap("galat", e);
-            return;
+        loop {
+            while self.jeda.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_secs(1)); // mode online: server baru dinyalakan bila PC kembali ke mode lokal
+            }
+            match self.mulai(&j, r) {
+                Ok(()) => break,
+                Err(e) => self.tahap("galat", e),
+            }
+            while !self.jeda.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_secs(1)); // gagal menyala: dicoba lagi setelah PC pindah ke mode online dan kembali
+            }
         }
         let mut backup: Option<Instant> = None; // dicoba paling sering sejam sekali, termasuk bila gagal
         loop {
-            if backup.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
+            // jeda dicek sebelum mencadangkan: saat dijeda database mati, cadangan pasti gagal
+            if !self.jeda.load(Ordering::SeqCst) && backup.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
                 self.cadangkan(&j);
                 backup = Some(Instant::now());
             }
@@ -183,7 +192,18 @@ impl Server {
         hasil
     }
 
-    // Sebelum pembaruan: penjaga dijeda dulu supaya server tidak dinyalakan lagi saat berkasnya ditimpa.
+    // Server yang sedang dinyalakan tidak bisa dihentikan dengan bersih: prosesnya bisa baru muncul setelah matikan().
+    pub fn sedang_menyala(&self) -> bool {
+        matches!(self.status.lock().unwrap().tahap.as_str(), "db" | "server")
+    }
+
+    // Kembali dari mode online. Tahap diubah dulu supaya halaman pembuka menunggu, bukan membaca "siap" yang lama.
+    pub fn nyalakan(&self) {
+        self.tahap("db", String::new());
+        self.lanjutkan();
+    }
+
+    // Sebelum pembaruan dan saat pindah ke mode online: penjaga dijeda dulu supaya server tidak dinyalakan lagi saat berkasnya ditimpa.
     pub fn hentikan(&self, data: &Path, res: &Path) {
         self.jeda.store(true, Ordering::SeqCst);
         self.matikan(data, res);

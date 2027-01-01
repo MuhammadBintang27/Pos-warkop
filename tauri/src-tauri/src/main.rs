@@ -31,8 +31,9 @@ use server::{Rahasia, Server, StatusServer};
 const JEDA_POLL: Duration = Duration::from_secs(2);
 const JEDA_ULANG: Duration = Duration::from_secs(15);
 const BATAS_LOG: usize = 30;
-// Cloud tertanam di aplikasi (pindah domain berarti build ulang installer). PC kasir sendiri menjadi server lokal:
-// jendela kasir dan stasiun cetak memakai server di PC ini, cloud hanya untuk sinkron.
+// Cloud tertanam di aplikasi (pindah domain berarti build ulang installer).
+// Mode lokal (bawaan): PC kasir menjadi server, jendela kasir dan stasiun cetak memakainya, cloud hanya untuk sinkron.
+// Mode online: jendela kasir dan stasiun cetak memakai cloud, server di PC ini tidak dinyalakan.
 const CLOUD: &str = "https://psdpos.paripurnasentosadigital.id";
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -47,6 +48,22 @@ struct Config {
     db_password: String,
     #[serde(default)]
     jwt_secret: String,
+    #[serde(default)]
+    online: bool,
+    #[serde(default)]
+    token_online: String, // token stasiun dari cloud; `token` tetap milik server lokal
+}
+
+impl Config {
+    // server dan token yang berlaku untuk mode yang sedang dipakai
+    fn berlaku(&self) -> Config {
+        let mut c = self.clone();
+        if c.online {
+            c.server = CLOUD.into();
+            c.token = c.token_online.clone();
+        }
+        c
+    }
 }
 
 #[derive(Serialize, Default, Clone)]
@@ -186,8 +203,19 @@ fn galat_offline(b: u8) -> &'static str {
 
 #[cfg(test)]
 mod tes {
-    use super::{galat_offline, tanpa_verbatim};
+    use super::{galat_offline, tanpa_verbatim, Config, CLOUD};
     use std::path::PathBuf;
+
+    #[test]
+    fn config_sesuai_mode() {
+        // config.json versi lama tidak punya kunci "online": harus tetap mode lokal
+        let mut c: Config = serde_json::from_str(r#"{"server":"http://127.0.0.1:8080","token":"lokal","aktif":true}"#).unwrap();
+        assert_eq!((c.berlaku().server.as_str(), c.berlaku().token.as_str()), ("http://127.0.0.1:8080", "lokal"));
+        c.online = true;
+        c.token_online = "cloud".into();
+        assert_eq!((c.berlaku().server.as_str(), c.berlaku().token.as_str()), (CLOUD, "cloud"));
+        assert_eq!(c.token, "lokal");
+    }
 
     #[test]
     fn buang_awalan_verbatim() {
@@ -258,8 +286,15 @@ fn putaran(cfg: &Config, sh: &Bersama, sudah: &mut HashSet<i64>, tunda: &mut Has
 fn jalankan_stasiun(sh: Bagi) {
     let mut sudah: HashSet<i64> = HashSet::new();
     let mut tunda: HashMap<i64, Instant> = HashMap::new();
+    let mut server = String::new();
     loop {
-        let cfg = sh.config.lock().unwrap().clone();
+        let cfg = sh.config.lock().unwrap().berlaku();
+        if cfg.server != server {
+            // ganti mode: nomor tugas di server lokal dan cloud bisa sama padahal tiketnya berbeda
+            sudah.clear();
+            tunda.clear();
+            server = cfg.server.clone();
+        }
         if cfg.aktif && !cfg.token.is_empty() && !cfg.server.is_empty() {
             if let Err(e) = putaran(&cfg, &sh, &mut sudah, &mut tunda) {
                 let mut s = sh.status.lock().unwrap();
@@ -281,8 +316,8 @@ fn jalankan_stasiun(sh: Bagi) {
 
 #[tauri::command]
 async fn ambil_config(sh: State<'_, Bagi>) -> Result<serde_json::Value, String> {
-    let c = sh.config.lock().unwrap();
-    Ok(serde_json::json!({ "server": c.server, "data": sh.data.display().to_string() }))
+    let c = sh.config.lock().unwrap().berlaku();
+    Ok(serde_json::json!({ "server": c.server, "online": c.online, "data": sh.data.display().to_string() }))
 }
 
 #[tauri::command]
@@ -294,14 +329,85 @@ async fn status_server(sh: State<'_, Bagi>) -> Result<StatusServer, String> {
 async fn daftar_ulang(app: AppHandle, sh: State<'_, Bagi>) -> Result<(), String> {
     sh.server.mulai_ulang_kosong(&sh.data, &sh.res)?;
     // jendela kasir masih menampilkan halaman server yang baru dimatikan: kembali ke halaman pembuka (form daftar)
+    ke_pembuka(&app, "");
+    Ok(())
+}
+
+fn ke_pembuka(app: &AppHandle, query: &str) {
     if let Some(w) = app.get_webview_window("main") {
-        if let Ok(url) = "http://tauri.localhost/index.html".parse::<tauri::Url>() {
+        if let Ok(url) = format!("http://tauri.localhost/index.html{query}").parse::<tauri::Url>() {
             let _ = w.navigate(url);
         }
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+// ---- mode online ----
+
+// POST ke cloud yang jawabannya berisi token (login dan token stasiun)
+fn token_cloud(path: &str, login: &str, isi: serde_json::Value) -> Result<String, String> {
+    let mut req = ureq::post(&format!("{CLOUD}/api{path}")).timeout(Duration::from_secs(20));
+    if !login.is_empty() {
+        req = req.set("Authorization", &format!("Bearer {login}"));
+    }
+    let res = match req.send_json(isi) {
+        Ok(r) => r,
+        Err(ureq::Error::Status(kode, r)) => {
+            let j: serde_json::Value = r.into_json().unwrap_or_default();
+            return Err(j["message"].as_str().map_or_else(|| format!("Server online menjawab {kode}"), String::from));
+        }
+        Err(e) => return Err(format!("Server online tidak terjangkau: {e}")),
+    };
+    let j: serde_json::Value = res.into_json().map_err(|e| e.to_string())?;
+    let token = j["data"]["token"].as_str().unwrap_or("").to_string();
+    if token.is_empty() {
+        return Err("Jawaban server online tidak berisi token".into());
+    }
+    Ok(token)
+}
+
+// Form mode online ada di halaman pembuka (jendela utama)
+#[tauri::command]
+async fn buka_form_online(app: AppHandle) -> Result<(), String> {
+    ke_pembuka(&app, "?online");
     Ok(())
+}
+
+// Token stasiun diminta sebelum apa pun diubah. Cloud menolaknya selama usaha masih bermode lokal, jadi PC tidak bisa
+// pindah sebelum superadmin memastikan semua transaksi PC ini terkirim. Database lokal tidak dihapus.
+#[tauri::command]
+async fn pakai_online(sh: State<'_, Bagi>, username: String, password: String) -> Result<(), String> {
+    let sudah_online = sh.config.lock().unwrap().online;
+    if !sudah_online && sh.server.sedang_menyala() {
+        return Err("Server kasir di PC ini masih disiapkan. Tunggu sebentar lalu coba lagi".into());
+    }
+    let login = token_cloud("/auth/login", "", serde_json::json!({ "username": username, "password": password }))?;
+    let token = token_cloud("/stasiun/token", &login, serde_json::json!({}))?;
+    {
+        let mut c = sh.config.lock().unwrap();
+        c.online = true;
+        c.token_online = token;
+    }
+    sh.simpan();
+    if !sudah_online {
+        sh.server.hentikan(&sh.data, &sh.res);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn pakai_lokal(app: AppHandle, sh: State<'_, Bagi>) -> Result<(), String> {
+    sh.config.lock().unwrap().online = false;
+    sh.simpan();
+    sh.server.nyalakan();
+    ke_pembuka(&app, "");
+    Ok(())
+}
+
+#[tauri::command]
+async fn cloud_terjangkau() -> Result<bool, String> {
+    Ok(ureq::get(&format!("{CLOUD}/health")).timeout(Duration::from_secs(5)).call().is_ok())
 }
 
 #[tauri::command]
@@ -318,7 +424,7 @@ fn pesan(app: &AppHandle, isi: String) {
     app.dialog().message(isi).title("PSD POS").show(|_| {});
 }
 
-// Bertanya dulu: pemasangan mematikan server kasir, jadi kasir yang memilih waktunya.
+// Bertanya dulu: pemasangan mematikan server kasir dan stasiun cetak, jadi kasir yang memilih waktunya.
 async fn perbarui(app: &AppHandle, diminta: bool) -> Result<(), String> {
     let sh = app.state::<Bagi>().inner().clone();
     let s = sh.clone();
@@ -349,7 +455,9 @@ async fn perbarui(app: &AppHandle, diminta: bool) -> Result<(), String> {
     // diunduh dan diperiksa tanda tangannya selagi server masih jalan; internet putus tidak mengganggu kasir
     let berkas = baru.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     baru.install(berkas).map_err(|e| {
-        sh.server.lanjutkan();
+        if !sh.config.lock().unwrap().online {
+            sh.server.lanjutkan();
+        }
         e.to_string()
     })
 }
@@ -396,7 +504,7 @@ fn pasang_tray(app: &AppHandle) -> tauri::Result<()> {
     let stasiun = MenuItem::with_id(app, "stasiun", "Server dan stasiun cetak…", true, None::<&str>)?;
     let baru = MenuItem::with_id(app, "baru", "Cek pembaruan", true, None::<&str>)?;
     // tablet ikut berhenti bertransaksi, jadi tulisannya dibuat jelas
-    let keluar = MenuItem::with_id(app, "keluar", "Matikan server kasir dan keluar", true, None::<&str>)?;
+    let keluar = MenuItem::with_id(app, "keluar", "Matikan server dan stasiun cetak, lalu keluar", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&buka, &stasiun, &baru, &keluar])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
@@ -447,7 +555,16 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--sembunyi"])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![ambil_config, status_server, status_stasiun, daftar_ulang])
+        .invoke_handler(tauri::generate_handler![
+            ambil_config,
+            status_server,
+            status_stasiun,
+            daftar_ulang,
+            buka_form_online,
+            pakai_online,
+            pakai_lokal,
+            cloud_terjangkau
+        ])
         .on_window_event(|window, event| {
             // menutup jendela utama hanya menyembunyikannya, supaya stasiun cetak tetap hidup di tray
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -466,7 +583,8 @@ fn main() {
                 .and_then(|t| serde_json::from_str(&t).ok())
                 .unwrap_or_default();
             config.server = format!("http://127.0.0.1:{}", server::PORT); // menimpa alamat cloud lama di config.json
-            config.aktif = true; // stasiun cetak selalu menyala bersama server lokal
+            config.aktif = true; // stasiun cetak selalu menyala bersama aplikasi
+            let online = config.online;
             // rahasia dibuat sekali per PC; token stasiun lama (dari cloud) diganti karena stasiun kini memakai server lokal
             for (nilai, baru) in [(&mut config.db_password, false), (&mut config.jwt_secret, false), (&mut config.token, true)] {
                 if nilai.is_empty() || (baru && nilai.len() != 64) {
@@ -491,6 +609,9 @@ fn main() {
             app.manage(sh.clone());
             // server kasir harus hidup sendiri saat PC dinyalakan, walau jendela belum dibuka
             let _ = app.autolaunch().enable();
+            if online {
+                sh.server.hentikan(&sh.data, &sh.res); // dijeda sebelum penjaganya jalan, jadi tidak pernah dinyalakan
+            }
             let srv = sh.clone();
             thread::spawn(move || srv.server.jalankan(&srv.res, &srv.data, &rahasia));
 

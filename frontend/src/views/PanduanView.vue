@@ -261,7 +261,7 @@ const TOPIK = [
         roles: ['owner'],
         langkah: [
           'Printer thermal (LAN/WiFi, ESC/POS) didaftarkan di **Master Data › Printer** dengan IP-nya. Kunci IP printer di router supaya tidak berubah.',
-          'Perlu satu **stasiun cetak** di jaringan warung: HP/tablet Android (**Jadikan perangkat ini stasiun**) atau PC Windows (token stasiun lewat ikon di system tray).',
+          'Perlu satu **stasiun cetak** di jaringan warung: HP/tablet Android (**Jadikan perangkat ini stasiun**) atau PC Windows dengan aplikasi desktop PSD POS. Untuk usaha mode online, pilih **Pindah ke mode online…** di menu system tray **Server dan stasiun cetak…**.',
           'Tekan **Tes cetak** pada setiap printer. Panduan lengkapnya ada di dokumen pemasangan printer.',
         ],
       },
